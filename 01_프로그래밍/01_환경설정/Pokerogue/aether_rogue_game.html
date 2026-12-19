@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>AETHER ROGUE : 크리처 웨이브 로그라이트</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+  body {
+    background: #0b0e14;
+    color: #fff;
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #game-wrapper {
+    position: relative;
+    width: 960px;
+    height: 640px;
+    box-shadow: 0 0 40px rgba(0, 212, 255, 0.25);
+    border: 2px solid #2a3441;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #111622;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>
+</head>
+<body>
+<div id="game-wrapper">
+  <canvas id="gameCanvas" width="960" height="640"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const SCENES = {
+  TITLE: 'TITLE',
+  INTRO_CUTSCENE: 'INTRO_CUTSCENE',
+  BATTLE: 'BATTLE',
+  WAVE_RESULT: 'WAVE_RESULT',
+  SHOP: 'SHOP',
+  BOSS_CUTSCENE: 'BOSS_CUTSCENE',
+  GAMEOVER: 'GAMEOVER'
+};
+
+const TYPE_INFO = {
+  FIRE:  { name: '불꽃', color: '#ff5e57', bg: '#4a1c1a', strong: 'GRASS', weak: 'WATER' },
+  WATER: { name: '물결', color: '#38ada9', bg: '#163d3c', strong: 'FIRE',  weak: 'GRASS' },
+  GRASS: { name: '숲속', color: '#78e08f', bg: '#1e4226', strong: 'WATER', weak: 'FIRE' },
+  VOID:  { name: '공허', color: '#a55eea', bg: '#32194a', strong: 'NONE',  weak: 'NONE' }
+};
+
+const STARTERS = [
+  {
+    id: 'ignis', name: '파이링 (Ignis)', type: 'FIRE',
+    maxHp: 110, atk: 24, def: 10, spd: 15,
+    primaryColor: '#ff6b6b', secondaryColor: '#feca57', eyeColor: '#fff',
+    skills: [
+      { name: '불꽃 펀치', type: 'FIRE', power: 32, pp: 20, maxPp: 20, desc: '뜨거운 불꽃 주먹으로 타격' },
+      { name: '화염 폭풍', type: 'FIRE', power: 55, pp: 8,  maxPp: 8,  desc: '강력한 화염 소용돌이 방출' },
+      { name: '태클',      type: 'VOID', power: 24, pp: 30, maxPp: 30, desc: '무속성 기본 돌진 공격' }
+    ]
+  },
+  {
+    id: 'aqua', name: '아쿠아린 (Aqua)', type: 'WATER',
+    maxHp: 120, atk: 21, def: 13, spd: 13,
+    primaryColor: '#48dbfb', secondaryColor: '#0abde3', eyeColor: '#fff',
+    skills: [
+      { name: '물대포',    type: 'WATER', power: 32, pp: 20, maxPp: 20, desc: '고압의 물줄기를 발사' },
+      { name: '해일 강타', type: 'WATER', power: 54, pp: 8,  maxPp: 8,  desc: '거대한 파도로 적을 덮침' },
+      { name: '태클',      type: 'VOID',  power: 24, pp: 30, maxPp: 30, desc: '무속성 기본 돌진 공격' }
+    ]
+  },
+  {
+    id: 'flora', name: '리프온 (Flora)', type: 'GRASS',
+    maxHp: 115, atk: 22, def: 12, spd: 14,
+    primaryColor: '#1dd1a1', secondaryColor: '#10ac84', eyeColor: '#fff',
+    skills: [
+      { name: '잎날 베기', type: 'GRASS', power: 32, pp: 20, maxPp: 20, desc: '날카로운 나뭇잎을 날림' },
+      { name: '솔라 빔',   type: 'GRASS', power: 56, pp: 8,  maxPp: 8,  desc: '태양 빛을 모아 한 번에 방출' },
+      { name: '태클',      type: 'VOID',  power: 24, pp: 30, maxPp: 30, desc: '무속성 기본 돌진 공격' }
+    ]
+  }
+];
+
+const ENEMY_POOL = [
+  { name: '야생 스파크', type: 'FIRE',  baseHp: 68, baseAtk: 17, baseDef: 8,  primary: '#ff7675', secondary: '#fab1a0', isBoss: false },
+  { name: '야생 버블러', type: 'WATER', baseHp: 74, baseAtk: 16, baseDef: 10, primary: '#74b9ff', secondary: '#a29bfe', isBoss: false },
+  { name: '야생 모스볼', type: 'GRASS', baseHp: 72, baseAtk: 16, baseDef: 9,  primary: '#55efc4', secondary: '#81ecec', isBoss: false },
+  { name: '그림자 늑대', type: 'VOID',  baseHp: 80, baseAtk: 19, baseDef: 9,  primary: '#6c5ce7', secondary: '#a29bfe', isBoss: false }
+];
+
+const BOSS_POOL = [
+  { name: '심연의 이프리트 (BOSS)', type: 'FIRE',  baseHp: 165, baseAtk: 28, baseDef: 15, primary: '#d63031', secondary: '#fdcb6e', isBoss: true },
+  { name: ' 심해의 레비아탄 (BOSS)', type: 'WATER', baseHp: 175, baseAtk: 27, baseDef: 17, primary: '#0984e3', secondary: '#00cec9', isBoss: true },
+  { name: '고대수 엔트킹 (BOSS)',   type: 'GRASS', baseHp: 180, baseAtk: 26, baseDef: 18, primary: '#00b894', secondary: '#ffeaa7', isBoss: true }
+];
+
+// 전역 게임 상태 (FSM & 데이터)
+const game = {
+  scene: SCENES.TITLE,
+  time: 0,
+  fadeAlpha: 0,
+  fadeDir: 0, // 1: 어두워짐, -1: 밝아짐
+  nextSceneCallback: null,
+
+  // 타이틀 선택
+  selectedStarterIdx: 0,
+  particles: [],
+
+  // 시네마틱 상태
+  cutsceneData: null,
+
+  // 플레이 데이터
+  wave: 1,
+  gold: 100,
+  score: 0,
+  player: null,
+  enemy: null,
+
+  // 전투 상태
+  battlePhase: 'PLAYER_INPUT', // PLAYER_INPUT, ANIMATING, ENEMY_TURN, VICTORY, DEFEAT
+  battleLog: '',
+  animTimer: 0,
+  playerShake: 0,
+  enemyShake: 0,
+  playerAttackOffset: 0,
+  enemyAttackOffset: 0,
+  floatingTexts: [],
+  slashEffects: [],
+
+  // 결과 보상 카드
+  rewardChoices: [],
+  // 상점 아이템
+  shopItems: [],
+
+  // 입력 상태
+  mouse: { x: 0, y: 0, clicked: false },
+  buttons: []
+};
+
+// 유틸: 장면 전환 페이드 컨트롤러
+function changeScene(targetScene, setupFn) {
+  if (game.fadeDir !== 0) return;
+  game.fadeDir = 1;
+  game.nextSceneCallback = () => {
+    game.scene = targetScene;
+    if (setupFn) setupFn();
+    game.fadeDir = -1;
+  };
+}
+
+// 파티클 초기화 (타이틀 배경)
+for (let i = 0; i < 45; i++) {
+  game.particles.push({
+    x: Math.random() * 960,
+    y: Math.random() * 640,
+    r: Math.random() * 3 + 1,
+    vx: (Math.random() - 0.5) * 0.6,
+    vy: -Math.random() * 0.8 - 0.2,
+    alpha: Math.random() * 0.6 + 0.2
+  });
+}
+
+// 사운드 합성기 (Web Audio API 무외부파일 효과음)
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playBeep(freq, type = 'sine', duration = 0.12, vol = 0.08) {
+  try {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch (e) {}
+}
+
+// 플레이어 크리처 생성
+function createPlayerFromStarter(idx) {
+  const s = STARTERS[idx];
+  return {
+    name: s.name,
+    type: s.type,
+    level: 5,
+    hp: s.maxHp,
+    maxHp: s.maxHp,
+    atk: s.atk,
+    def: s.def,
+    spd: s.spd,
+    primaryColor: s.primaryColor,
+    secondaryColor: s.secondaryColor,
+    skills: s.skills.map(sk => ({ ...sk }))
+  };
+}
+
+// 웨이브 적 생성
+function spawnWaveEnemy(wave) {
+  const isBossWave = (wave % 5 === 0);
+  const pool = isBossWave ? BOSS_POOL : ENEMY_POOL;
+  const template = pool[Math.floor(Math.random() * pool.length)];
+  const scale = 1 + (wave - 1) * 0.16;
+
+  return {
+    name: template.name,
+    type: template.type,
+    level: 4 + wave,
+    hp: Math.round(template.baseHp * scale),
+    maxHp: Math.round(template.baseHp * scale),
+    atk: Math.round(template.baseAtk * scale),
+    def: Math.round(template.baseDef * scale),
+    primaryColor: template.primary,
+    secondaryColor: template.secondary,
+    isBoss: template.isBoss
+  };
+}
+
+// 시네마틱 장면 세팅
+function startCutscene(lines, bgStyle, nextAction) {
+  game.cutsceneData = {
+    lines: lines,
+    lineIdx: 0,
+    charIdx: 0,
+    timer: 0,
+    bgStyle: bgStyle,
+    nextAction: nextAction,
+    letterboxHeight: 0
+  };
+  changeScene(bgStyle === 'BOSS' ? SCENES.BOSS_CUTSCENE : SCENES.INTRO_CUTSCENE);
+}
+
+// 전투 초기화
+function setupBattle() {
+  game.enemy = spawnWaveEnemy(game.wave);
+  game.battlePhase = 'PLAYER_INPUT';
+  game.battleLog = `야생의 ${game.enemy.name} (Lv.${game.enemy.level})이(가) 나타났다! 행동을 선택하세요.`;
+  game.floatingTexts = [];
+  game.slashEffects = [];
+}
+
+// 상성 배율 계산
+function getTypeMultiplier(atkType, defType) {
+  if (atkType === 'VOID' || defType === 'VOID') return 1.0;
+  if (TYPE_INFO[atkType].strong === defType) return 1.5;
+  if (TYPE_INFO[atkType].weak === defType) return 0.65;
+  return 1.0;
+}
+
+// 플로팅 텍스트 추가
+function addFloatingText(text, x, y, color = '#fff', size = 22) {
+  game.floatingTexts.push({ text, x, y, color, size, life: 1.0, vy: -1.2 });
+}
+
+// 타격 이펙트 추가
+function addSlashEffect(x, y, color) {
+  game.slashEffects.push({ x, y, color, life: 1.0 });
+}
+
+// 플레이어 공격 실행
+function executePlayerSkill(skillIdx) {
+  if (game.battlePhase !== 'PLAYER_INPUT') return;
+  const skill = game.player.skills[skillIdx];
+  if (!skill) return;
+  if (skill.pp <= 0) {
+    playBeep(150, 'sawtooth', 0.15);
+    game.battleLog = `${skill.name}의 PP가 부족합니다! 다른 기술을 선택하세요.`;
+    return;
+  }
+
+  skill.pp--;
+  game.battlePhase = 'ANIMATING';
+  game.playerAttackOffset = 45;
+  playBeep(440, 'triangle', 0.15);
+
+  const mult = getTypeMultiplier(skill.type, game.enemy.type);
+  const rawDmg = (game.player.atk * (skill.power / 22)) - (game.enemy.def * 0.45);
+  const variance = 0.9 + Math.random() * 0.2;
+  const dmg = Math.max(4, Math.round(rawDmg * mult * variance));
+
+  game.enemy.hp = Math.max(0, game.enemy.hp - dmg);
+  game.enemyShake = 14;
+  addSlashEffect(680, 220, TYPE_INFO[skill.type].color);
+  addFloatingText(`-${dmg}`, 680, 170, mult > 1 ? '#ffdd59' : '#ffffff', mult > 1 ? 28 : 22);
+
+  let effMsg = '';
+  if (mult > 1) effMsg = ' 효과가 굉장했다!';
+  else if (mult < 1) effMsg = ' 효과가 별로인 듯하다...';
+
+  game.battleLog = `${game.player.name}의 ${skill.name}! ${dmg}의 데미지를 입혔다!${effMsg}`;
+
+  setTimeout(() => {
+    if (game.enemy.hp <= 0) {
+      handleBattleVictory();
+    } else {
+      executeEnemyTurn();
+    }
+  }, 850);
+}
+
+// 적 턴 실행
+function executeEnemyTurn() {
+  game.battlePhase = 'ENEMY_TURN';
+  game.enemyAttackOffset = -45;
+  playBeep(220, 'sawtooth', 0.18);
+
+  const mult = getTypeMultiplier(game.enemy.type, game.player.type);
+  const power = game.enemy.isBoss ? 34 : 25;
+  const rawDmg = (game.enemy.atk * (power / 22)) - (game.player.def * 0.45);
+  const variance = 0.9 + Math.random() * 0.2;
+  const dmg = Math.max(3, Math.round(rawDmg * mult * variance));
+
+  game.player.hp = Math.max(0, game.player.hp - dmg);
+  game.playerShake = 14;
+  addSlashEffect(250, 340, TYPE_INFO[game.enemy.type].color);
+  addFloatingText(`-${dmg}`, 250, 290, '#ff6b6b', 22);
+
+  game.battleLog = `${game.enemy.name}의 반격! ${game.player.name}에게 ${dmg}의 데미지!`;
+
+  setTimeout(() => {
+    if (game.player.hp <= 0) {
+      game.battlePhase = 'DEFEAT';
+      playBeep(110, 'sawtooth', 0.5);
+      changeScene(SCENES.GAMEOVER);
+    } else {
+      game.battlePhase = 'PLAYER_INPUT';
+      game.battleLog = `무엇을 할까? (Wave ${game.wave})`;
+    }
+  }, 850);
+}
+
+// 전투 승리 처리 -> 결과 화면으로 이동
+function handleBattleVictory() {
+  game.battlePhase = 'VICTORY';
+  playBeep(587.33, 'sine', 0.12);
+  setTimeout(() => playBeep(880, 'sine', 0.25), 130);
+
+  const earnedGold = (game.enemy.isBoss ? 120 : 45) + game.wave * 8;
+  game.gold += earnedGold;
+  game.score += (game.enemy.isBoss ? 500 : 150) * game.wave;
+  game.player.level += 1;
+
+  // 3가지 로그라이트 보상 생성
+  game.rewardChoices = [
+    {
+      title: '생명력 증강',
+      desc: '최대 HP +25 & HP 35 회복',
+      color: '#ff6b6b',
+      apply: () => {
+        game.player.maxHp += 25;
+        game.player.hp = Math.min(game.player.maxHp, game.player.hp + 35);
+      }
+    },
+    {
+      title: '에테르 연마',
+      desc: '공격력(ATK) +5 영구 상승',
+      color: '#feca57',
+      apply: () => {
+        game.player.atk += 5;
+      }
+    },
+    {
+      title: '강철 비늘',
+      desc: '방어력(DEF) +4 & 모든 기술 PP +3',
+      color: '#48dbfb',
+      apply: () => {
+        game.player.def += 4;
+        game.player.skills.forEach(s => s.pp = Math.min(s.maxPp, s.pp + 3));
+      }
+    }
+  ];
+
+  game.lastEarnedGold = earnedGold;
+  changeScene(SCENES.WAVE_RESULT);
+}
+
+// 상점 아이템 세팅
+function setupShop() {
+  game.shopItems = [
+    {
+      name: '상처약 (Potion)',
+      desc: '현재 HP를 60 회복합니다.',
+      cost: 35,
+      color: '#2ecc71',
+      sold: false,
+      buy: () => {
+        game.player.hp = Math.min(game.player.maxHp, game.player.hp + 60);
+      }
+    },
+    {
+      name: '에테르 엘릭서',
+      desc: '모든 기술의 PP를 완전히 회복합니다.',
+      cost: 45,
+      color: '#3498db',
+      sold: false,
+      buy: () => {
+        game.player.skills.forEach(s => s.pp = s.maxPp);
+      }
+    },
+    {
+      name: '공격의 비약',
+      desc: '공격력(ATK)을 영구적으로 +4 올립니다.',
+      cost: 65,
+      color: '#e74c3c',
+      sold: false,
+      buy: () => {
+        game.player.atk += 4;
+      }
+    },
+    {
+      name: '수호의 부적',
+      desc: '최대 HP +20 및 방어력(DEF) +3 상승',
+      cost: 65,
+      color: '#9b59b6',
+      sold: false,
+      buy: () => {
+        game.player.maxHp += 20;
+        game.player.hp += 20;
+        game.player.def += 3;
+      }
+    }
+  ];
+}
+
+// 다음 웨이브 진행 (보스 웨이브 전 시네마틱 체크)
+function proceedToNextWave() {
+  game.wave += 1;
+  if (game.wave % 5 === 0) {
+    startCutscene(
+      [
+        `[경고] 차원의 균열에서 거대한 에테르 파동이 감지됩니다...`,
+        `WAVE ${game.wave} — 심연의 수호자가 깨어났습니다!`,
+        `${game.player.name}와(과) 함께 이 시련을 돌파하십시오!`
+      ],
+      'BOSS',
+      () => {
+        changeScene(SCENES.BATTLE, setupBattle);
+      }
+    );
+  } else {
+    changeScene(SCENES.BATTLE, setupBattle);
+  }
+}
+
+// ==========================================
+// 1. INPUT (입력 처리: 마우스 & 키보드)
+// ==========================================
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  game.mouse.x = (e.clientX - rect.left) * (canvas.width / rect.width);
+  game.mouse.y = (e.clientY - rect.top) * (canvas.height / rect.height);
+});
+
+canvas.addEventListener('mousedown', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+  handlePointerClick(mx, my);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (game.fadeDir !== 0) return;
+
+  if (game.scene === SCENES.TITLE) {
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+      game.selectedStarterIdx = (game.selectedStarterIdx + 2) % 3;
+      playBeep(330, 'sine', 0.08);
+    } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+      game.selectedStarterIdx = (game.selectedStarterIdx + 1) % 3;
+      playBeep(330, 'sine', 0.08);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      startNewRun();
+    }
+  } else if (game.scene === SCENES.INTRO_CUTSCENE || game.scene === SCENES.BOSS_CUTSCENE) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      advanceCutscene();
+    }
+  } else if (game.scene === SCENES.BATTLE && game.battlePhase === 'PLAYER_INPUT') {
+    if (e.key === '1') executePlayerSkill(0);
+    if (e.key === '2') executePlayerSkill(1);
+    if (e.key === '3') executePlayerSkill(2);
+  }
+});
+
+function handlePointerClick(mx, my) {
+  if (game.fadeDir !== 0) return;
+
+  if (game.scene === SCENES.INTRO_CUTSCENE || game.scene === SCENES.BOSS_CUTSCENE) {
+    advanceCutscene();
+    return;
+  }
+
+  for (let i = game.buttons.length - 1; i >= 0; i--) {
+    const b = game.buttons[i];
+    if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
+      b.onClick();
+      return;
+    }
+  }
+}
+
+function advanceCutscene() {
+  const cs = game.cutsceneData;
+  if (!cs) return;
+  playBeep(500, 'sine', 0.06);
+  const fullText = cs.lines[cs.lineIdx];
+  if (cs.charIdx < fullText.length) {
+    cs.charIdx = fullText.length; // 즉시 전체 텍스트 출력
+  } else {
+    cs.lineIdx++;
+    cs.charIdx = 0;
+    if (cs.lineIdx >= cs.lines.length) {
+      cs.nextAction();
+    }
+  }
+}
+
+function startNewRun() {
+  playBeep(523.25, 'triangle', 0.2);
+  game.wave = 1;
+  game.gold = 100;
+  game.score = 0;
+  game.player = createPlayerFromStarter(game.selectedStarterIdx);
+
+  startCutscene(
+    [
+      '서기 2099년, 차원의 균열에서 에테르 크리처들이 쏟아져 나왔습니다.',
+      `당신은 파트너 [${game.player.name}]와(과) 함께 끝없는 웨이브에 맞섭니다.`,
+      '전투에서 승리해 보상을 얻고, 상점에서 정비하며 최고 기록에 도전하세요!'
+    ],
+    'INTRO',
+    () => {
+      changeScene(SCENES.BATTLE, setupBattle);
+    }
+  );
+}
+
+// ==========================================
+// 2. UPDATE (게임 상태 및 애니메이션 갱신)
+// ==========================================
+function update(dt) {
+  game.time += dt;
+
+  // 장면 전환 페이드 갱신
+  if (game.fadeDir === 1) {
+    game.fadeAlpha += dt * 3.2;
+    if (game.fadeAlpha >= 1) {
+      game.fadeAlpha = 1;
+      if (game.nextSceneCallback) game.nextSceneCallback();
+    }
+  } else if (game.fadeDir === -1) {
+    game.fadeAlpha -= dt * 3.2;
+    if (game.fadeAlpha <= 0) {
+      game.fadeAlpha = 0;
+      game.fadeDir = 0;
+    }
+  }
+
+  // 배경 파티클 갱신
+  game.particles.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    if (p.y < -10) { p.y = 650; p.x = Math.random() * 960; }
+  });
+
+  // 시네마틱 레터박스 & 타자기 애니메이션 갱신
+  if (game.scene === SCENES.INTRO_CUTSCENE || game.scene === SCENES.BOSS_CUTSCENE) {
+    const cs = game.cutsceneData;
+    if (cs) {
+      cs.letterboxHeight += (75 - cs.letterboxHeight) * 0.12;
+      cs.timer += dt;
+      if (cs.timer > 0.03) {
+        cs.timer = 0;
+        const fullText = cs.lines[cs.lineIdx] || '';
+        if (cs.charIdx < fullText.length) {
+          cs.charIdx++;
+        }
+      }
+    }
+  }
+
+  // 전투 흔들림 및 오프셋 감쇠
+  if (game.playerShake > 0) game.playerShake = Math.max(0, game.playerShake - dt * 45);
+  if (game.enemyShake > 0) game.enemyShake = Math.max(0, game.enemyShake - dt * 45);
+  game.playerAttackOffset *= 0.85;
+  game.enemyAttackOffset *= 0.85;
+
+  // 플로팅 텍스트 & 타격 이펙트 갱신
+  for (let i = game.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = game.floatingTexts[i];
+    ft.y += ft.vy;
+    ft.life -= dt * 1.1;
+    if (ft.life <= 0) game.floatingTexts.splice(i, 1);
+  }
+  for (let i = game.slashEffects.length - 1; i >= 0; i--) {
+    const se = game.slashEffects[i];
+    se.life -= dt * 3.0;
+    if (se.life <= 0) game.slashEffects.splice(i, 1);
+  }
+}
+
+// ==========================================
+// 3. RENDER (2D 캔버스 렌더링)
+// ==========================================
+function drawCreatureSprite(x, y, radius, primaryColor, secondaryColor, isEnemy, timeOffset = 0, isBoss = false) {
+  ctx.save();
+  const bob = Math.sin(game.time * 4 + timeOffset) * 5;
+  ctx.translate(x, y + bob);
+  if (isBoss) ctx.scale(1.35, 1.35);
+
+  // 바닥 그림자
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.beginPath();
+  ctx.ellipse(0, radius + 12, radius * 0.95, radius * 0.28, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 몸통 그라데이션
+  const grad = ctx.createRadialGradient(-radius * 0.3, -radius * 0.3, radius * 0.1, 0, 0, radius);
+  grad.addColorStop(0, secondaryColor);
+  grad.addColorStop(1, primaryColor);
+
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+  ctx.stroke();
+
+  // 귀/뿔 장식
+  ctx.fillStyle = primaryColor;
+  ctx.beginPath();
+  ctx.moveTo(-radius * 0.6, -radius * 0.6);
+  ctx.lineTo(-radius * 0.9, -radius * 1.25);
+  ctx.lineTo(-radius * 0.15, -radius * 0.85);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(radius * 0.6, -radius * 0.6);
+  ctx.lineTo(radius * 0.9, -radius * 1.25);
+  ctx.lineTo(radius * 0.15, -radius * 0.85);
+  ctx.closePath();
+  ctx.fill();
+
+  // 눈 (적은 왼쪽을, 아군은 오른쪽을 바라봄)
+  const dir = isEnemy ? -1 : 1;
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(dir * radius * 0.32, -radius * 0.1, radius * 0.22, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#1e272e';
+  ctx.beginPath();
+  ctx.arc(dir * radius * 0.38, -radius * 0.1, radius * 0.11, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawButton(x, y, w, h, label, sublabel, bgColor, borderColor, onClick, disabled = false) {
+  const isHover = !disabled && game.mouse.x >= x && game.mouse.x <= x + w && game.mouse.y >= y && game.mouse.y <= y + h;
+  ctx.save();
+  ctx.fillStyle = disabled ? '#2f3640' : (isHover ? borderColor : bgColor);
+  ctx.strokeStyle = disabled ? '#57606f' : borderColor;
+  ctx.lineWidth = isHover ? 3 : 2;
+
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = disabled ? '#7f8fa6' : '#ffffff';
+  ctx.font = 'bold 18px "Malgun Gothic", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, x + w / 2, y + (sublabel ? h / 2 - 4 : h / 2 + 6));
+
+  if (sublabel) {
+    ctx.fillStyle = disabled ? '#718093' : '#dfe6e9';
+    ctx.font = '13px "Malgun Gothic", sans-serif';
+    ctx.fillText(sublabel, x + w / 2, y + h / 2 + 18);
+  }
+  ctx.restore();
+
+  if (!disabled) {
+    game.buttons.push({ x, y, w, h, onClick });
+  }
+}
+
+function renderTitleScene() {
+  // 어두운 우주/에테르 배경 그라데이션
+  const bg = ctx.createLinearGradient(0, 0, 0, 640);
+  bg.addColorStop(0, '#0f172a');
+  bg.addColorStop(1, '#1e1b4b');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 960, 640);
+
+  // 떠다니는 파티클
+  game.particles.forEach(p => {
+    ctx.fillStyle = `rgba(56, 189, 248, ${p.alpha})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // 타이틀 로고
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.shadowColor = '#38bdf8';
+  ctx.shadowBlur = 22;
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '900 54px "Malgun Gothic", sans-serif';
+  ctx.fillText('AETHER ROGUE', 480, 105);
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 18px "Malgun Gothic", sans-serif';
+  ctx.fillText('크리처 웨이브 로그라이트 — 스타터 파트너를 선택하세요', 480, 142);
+  ctx.restore();
+
+  // 3종의 스타터 카드 렌더링
+  STARTERS.forEach((st, idx) => {
+    const cardW = 250;
+    const cardH = 310;
+    const cardX = 85 + idx * 270;
+    const cardY = 175;
+    const isSelected = (game.selectedStarterIdx === idx);
+
+    ctx.save();
+    ctx.fillStyle = isSelected ? 'rgba(30, 41, 59, 0.95)' : 'rgba(15, 23, 42, 0.75)';
+    ctx.strokeStyle = isSelected ? TYPE_INFO[st.type].color : '#334155';
+    ctx.lineWidth = isSelected ? 4 : 2;
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    // 속성 뱃지
+    ctx.fillStyle = TYPE_INFO[st.type].bg;
+    ctx.beginPath();
+    ctx.roundRect(cardX + 75, cardY + 18, 100, 26, 13);
+    ctx.fill();
+    ctx.fillStyle = TYPE_INFO[st.type].color;
+    ctx.font = 'bold 13px "Malgun Gothic", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${TYPE_INFO[st.type].name} 속성`, cardX + 125, cardY + 36);
+
+    // 크리처 스프라이트
+    drawCreatureSprite(cardX + 125, cardY + 115, 42, st.primaryColor, st.secondaryColor, false, idx * 1.5);
+
+    // 이름 및 스탯
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 20px "Malgun Gothic", sans-serif';
+    ctx.fillText(st.name, cardX + 125, cardY + 195);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '14px "Malgun Gothic", sans-serif';
+    ctx.fillText(`HP ${st.maxHp}  |  ATK ${st.atk}  |  DEF ${st.def}`, cardX + 125, cardY + 225);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '13px "Malgun Gothic", sans-serif';
+    ctx.fillText(`주력기: ${st.skills[0].name}, ${st.skills[1].name}`, cardX + 125, cardY + 252);
+
+    if (isSelected) {
+      ctx.fillStyle = TYPE_INFO[st.type].color;
+      ctx.font = 'bold 14px "Malgun Gothic", sans-serif';
+      ctx.fillText('▼ 선택됨 ▼', cardX + 125, cardY + 288);
+    }
+    ctx.restore();
+
+    game.buttons.push({
+      x: cardX, y: cardY, w: cardW, h: cardH,
+      onClick: () => {
+        game.selectedStarterIdx = idx;
+        playBeep(400 + idx * 60, 'sine', 0.08);
+      }
+    });
+  });
+
+  // 모험 시작 버튼
+  drawButton(330, 525, 300, 58, '모험 시작하기 (START)', '클릭 또는 Enter 키로 출격', '#0284c7', '#38bdf8', startNewRun);
+}
+
+function renderCutsceneScene() {
+  const cs = game.cutsceneData;
+  if (!cs) return;
+
+  const isBoss = (cs.bgStyle === 'BOSS');
+  const bg = ctx.createLinearGradient(0, 0, 0, 640);
+  if (isBoss) {
+    bg.addColorStop(0, '#2b0909');
+    bg.addColorStop(1, '#09090b');
+  } else {
+    bg.addColorStop(0, '#09192f');
+    bg.addColorStop(1, '#050811');
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 960, 640);
+
+  // 중앙 시네마틱 연출 그래픽
+  ctx.save();
+  ctx.translate(480, 290);
+  const pulse = Math.sin(game.time * 3) * 15;
+  const ringGrad = ctx.createRadialGradient(0, 0, 10, 0, 0, 150 + pulse);
+  ringGrad.addColorStop(0, isBoss ? 'rgba(239, 68, 68, 0.5)' : 'rgba(56, 189, 248, 0.45)');
+  ringGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = ringGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, 165, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (game.player) {
+    drawCreatureSprite(isBoss ? -110 : 0, 10, 52, game.player.primaryColor, game.player.secondaryColor, false);
+  }
+  if (isBoss) {
+    drawCreatureSprite(110, -10, 58, '#ef4444', '#f59e0b', true, 1, true);
+  }
+  ctx.restore();
+
+  // 상하단 시네마틱 레터박스 (영화 연출)
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, 960, cs.letterboxHeight);
+  ctx.fillRect(0, 640 - cs.letterboxHeight, 960, cs.letterboxHeight);
+
+  // 대사 자막 박스
+  const currentLine = cs.lines[cs.lineIdx] || '';
+  const visibleText = currentLine.substring(0, cs.charIdx);
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.strokeStyle = isBoss ? '#ef4444' : '#38bdf8';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(100, 440, 760, 105, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 20px "Malgun Gothic", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(visibleText, 480, 492);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '14px "Malgun Gothic", sans-serif';
+  ctx.fillText('클릭 또는 Space / Enter 키로 계속 ▶', 480, 528);
+}
+
+function drawHpBar(x, y, w, h, current, max, label, subtext, typeKey) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 17px "Malgun Gothic", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(label, x + 16, y + 26);
+
+  // 속성 뱃지
+  const tInfo = TYPE_INFO[typeKey];
+  ctx.fillStyle = tInfo.bg;
+  ctx.beginPath();
+  ctx.roundRect(x + w - 75, y + 10, 60, 22, 6);
+  ctx.fill();
+  ctx.fillStyle = tInfo.color;
+  ctx.font = 'bold 12px "Malgun Gothic", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(tInfo.name, x + w - 45, y + 25);
+
+  // 체력 바 배경
+  const barX = x + 16;
+  const barY = y + 38;
+  const barW = w - 32;
+  const barH = 14;
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 7);
+  ctx.fill();
+
+  const ratio = Math.max(0, current / max);
+  ctx.fillStyle = ratio > 0.5 ? '#22c55e' : (ratio > 0.25 ? '#eab308' : '#ef4444');
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW * ratio, barH, 7);
+  ctx.fill();
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '13px "Malgun Gothic", sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText(`${current} / ${max}  (${subtext})`, x + w - 16, y + 70);
+  ctx.restore();
+}
+
+function renderBattleScene() {
+  // 배틀 필드 배경
+  const bg = ctx.createLinearGradient(0, 0, 0, 460);
+  bg.addColorStop(0, '#1e293b');
+  bg.addColorStop(1, '#0f172a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 960, 460);
+
+  // 상단 HUD (웨이브, 골드, 점수)
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  ctx.fillRect(0, 0, 960, 46);
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = 'bold 18px "Malgun Gothic", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(`WAVE ${game.wave}`, 24, 30);
+
+  ctx.fillStyle = '#facc15';
+  ctx.fillText(`GOLD: ${game.gold} G`, 150, 30);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.textAlign = 'right';
+  ctx.fillText(`SCORE: ${game.score}`, 936, 30);
+
+  // 전투 발판
+  ctx.fillStyle = 'rgba(51, 65, 85, 0.5)';
+  ctx.beginPath();
+  ctx.ellipse(680, 275, 110, 32, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.ellipse(250, 405, 120, 36, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 적 크리처 & 상태창
+  const eShakeX = (Math.random() - 0.5) * game.enemyShake;
+  drawCreatureSprite(
+    680 + game.enemyAttackOffset + eShakeX,
+    210,
+    48,
+    game.enemy.primaryColor,
+    game.enemy.secondaryColor,
+    true,
+    0,
+    game.enemy.isBoss
+  );
+  drawHpBar(560, 65, 350, 82, game.enemy.hp, game.enemy.maxHp, `${game.enemy.name} Lv.${game.enemy.level}`, `ATK ${game.enemy.atk}`, game.enemy.type);
+
+  // 플레이어 크리처 & 상태창
+  const pShakeX = (Math.random() - 0.5) * game.playerShake;
+  drawCreatureSprite(
+    250 + game.playerAttackOffset + pShakeX,
+    335,
+    54,
+    game.player.primaryColor,
+    game.player.secondaryColor,
+    false,
+    1.2
+  );
+  drawHpBar(50, 175, 350, 82, game.player.hp, game.player.maxHp, `${game.player.name} Lv.${game.player.level}`, `ATK ${game.player.atk} / DEF ${game.player.def}`, game.player.type);
+
+  // 타격 이펙트
+  game.slashEffects.forEach(se => {
+    ctx.save();
+    ctx.strokeStyle = se.color;
+    ctx.globalAlpha = se.life;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(se.x - 45, se.y - 45);
+    ctx.lineTo(se.x + 45, se.y + 45);
+    ctx.moveTo(se.x + 45, se.y - 45);
+    ctx.lineTo(se.x - 45, se.y + 45);
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  // 플로팅 데미지 텍스트
+  game.floatingTexts.forEach(ft => {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, ft.life);
+    ctx.fillStyle = ft.color;
+    ctx.font = `900 ${ft.size}px "Malgun Gothic", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 4;
+    ctx.strokeText(ft.text, ft.x, ft.y);
+    ctx.fillText(ft.text, ft.x, ft.y);
+    ctx.restore();
+  });
+
+  // 하단 커맨드 & 로그 패널
+  ctx.fillStyle = '#0b1120';
+  ctx.fillRect(0, 460, 960, 180);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, 460);
+  ctx.lineTo(960, 460);
+  ctx.stroke();
+
+  // 좌측 배틀 로그 창
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.roundRect(24, 478, 390, 144, 10);
+  ctx.fill();
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '16px "Malgun Gothic", sans-serif';
+  ctx.textAlign = 'left';
+  wrapText(ctx, game.battleLog, 42, 512, 354, 26);
+
+  // 우측 스킬 버튼 3개
+  const disabled = (game.battlePhase !== 'PLAYER_INPUT');
+  game.player.skills.forEach((sk, idx) => {
+    const tInfo = TYPE_INFO[sk.type];
+    const bx = 434 + (idx % 2) * 255;
+    const by = 478 + Math.floor(idx / 2) * 76;
+    const bw = idx === 2 ? 500 : 245;
+    const bh = 66;
+    drawButton(
+      bx, by, bw, bh,
+      `[${idx + 1}] ${sk.name} (${tInfo.name})`,
+      `위력 ${sk.power} | PP ${sk.pp}/${sk.maxPp}`,
+      tInfo.bg,
+      tInfo.color,
+      () => executePlayerSkill(idx),
+      disabled || sk.pp <= 0
+    );
+  });
+}
+
+function renderWaveResultScene() {
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 960, 640);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '900 38px "Malgun Gothic", sans-serif';
+  ctx.fillText(`WAVE ${game.wave} 클리어!`, 480, 90);
+
+  ctx.fillStyle = '#facc15';
+  ctx.font = 'bold 20px "Malgun Gothic", sans-serif';
+  ctx.fillText(`전투 보상 획득: +${game.lastEarnedGold} G (보유 골드: ${game.gold} G)`, 480, 132);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '17px "Malgun Gothic", sans-serif';
+  ctx.fillText('로그라이트 보상을 1개 선택하여 파트너를 강화하세요', 480, 175);
+
+  // 3개 보상 카드
+  game.rewardChoices.forEach((rw, idx) => {
+    const cx = 85 + idx * 270;
+    const cy = 215;
+    const cw = 250;
+    const ch = 260;
+
+    drawButton(cx, cy, cw, ch, rw.title, rw.desc, '#1e293b', rw.color, () => {
+      rw.apply();
+      playBeep(660, 'triangle', 0.15);
+      changeScene(SCENES.SHOP, setupShop);
+    });
+  });
+}
+
+function renderShopScene() {
+  ctx.fillStyle = '#0b1120';
+  ctx.fillRect(0, 0, 960, 640);
+
+  // 상단 상점 헤더
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(0, 0, 960, 80);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '900 30px "Malgun Gothic", sans-serif';
+  ctx.fillText('에테르 보급 상점 (SHOP)', 36, 50);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#facc15';
+  ctx.font = 'bold 24px "Malgun Gothic", sans-serif';
+  ctx.fillText(`보유 골드: ${game.gold} G`, 924, 50);
+
+  // 현재 내 크리처 상태 요약 바
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.roundRect(36, 100, 888, 54, 10);
+  ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = 'bold 16px "Malgun Gothic", sans-serif';
+  ctx.fillText(
+    `파트너 상태: ${game.player.name} (Lv.${game.player.level})  |  HP: ${game.player.hp}/${game.player.maxHp}  |  ATK: ${game.player.atk}  |  DEF: ${game.player.def}`,
+    480, 133
+  );
+
+  // 4개 상점 아이템 카드
+  game.shopItems.forEach((item, idx) => {
+    const ix = 36 + (idx % 2) * 454;
+    const iy = 180 + Math.floor(idx / 2) * 155;
+    const iw = 434;
+    const ih = 135;
+
+    const canBuy = !item.sold && game.gold >= item.cost;
+    const label = item.sold ? `${item.name} [구매 완료]` : `${item.name} — ${item.cost} G`;
+
+    drawButton(ix, iy, iw, ih, label, item.desc, '#1e293b', item.color, () => {
+      if (game.gold >= item.cost && !item.sold) {
+        game.gold -= item.cost;
+        item.sold = true;
+        item.buy();
+        playBeep(784, 'sine', 0.15);
+      }
+    }, !canBuy);
+  });
+
+  // 다음 웨이브 출격 버튼
+  drawButton(
+    310, 520, 340, 64,
+    `다음 웨이브 출격 (WAVE ${game.wave + 1}) ▶`,
+    (game.wave + 1) % 5 === 0 ? '※ 경고: 보스 스테이지 진입!' : '정비를 마치고 전투로 복귀합니다',
+    '#0284c7', '#38bdf8',
+    proceedToNextWave
+  );
+}
+
+function renderGameOverScene() {
+  ctx.fillStyle = '#09090b';
+  ctx.fillRect(0, 0, 960, 640);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ef4444';
+  ctx.font = '900 52px "Malgun Gothic", sans-serif';
+  ctx.fillText('EXPEDITION FAILED', 480, 180);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 24px "Malgun Gothic", sans-serif';
+  ctx.fillText(`도달 웨이브: WAVE ${game.wave}   |   최종 점수: ${game.score} 점`, 480, 260);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '18px "Malgun Gothic", sans-serif';
+  ctx.fillText('로그라이트 여정은 끝났지만, 새로운 파트너와 다시 도전할 수 있습니다.', 480, 315);
+
+  drawButton(330, 400, 300, 64, '타이틀 화면으로 돌아가기', '새로운 런(Run) 시작', '#1e293b', '#38bdf8', () => {
+    changeScene(SCENES.TITLE);
+  });
+}
+
+function wrapText(context, text, x, y, maxWidth, lineHeight) {
+  const words = text.split(' ');
+  let line = '';
+  for (let n = 0; n < words.length; n++) {
+    const testLine = line + words[n] + ' ';
+    const metrics = context.measureText(testLine);
+    if (metrics.width > maxWidth && n > 0) {
+      context.fillText(line, x, y);
+      line = words[n] + ' ';
+      y += lineHeight;
+    } else {
+      line = testLine;
+    }
+  }
+  context.fillText(line, x, y);
+}
+
+function render() {
+  game.buttons = [];
+  ctx.clearRect(0, 0, 960, 640);
+
+  switch (game.scene) {
+    case SCENES.TITLE:
+      renderTitleScene();
+      break;
+    case SCENES.INTRO_CUTSCENE:
+    case SCENES.BOSS_CUTSCENE:
+      renderCutsceneScene();
+      break;
+    case SCENES.BATTLE:
+      renderBattleScene();
+      break;
+    case SCENES.WAVE_RESULT:
+      renderWaveResultScene();
+      break;
+    case SCENES.SHOP:
+      renderShopScene();
+      break;
+    case SCENES.GAMEOVER:
+      renderGameOverScene();
+      break;
+  }
+
+  // 장면 전환 암전 오버레이
+  if (game.fadeAlpha > 0) {
+    ctx.fillStyle = `rgba(0, 0, 0, ${game.fadeAlpha})`;
+    ctx.fillRect(0, 0, 960, 640);
+  }
+}
+
+// ==========================================
+// 4. MAIN GAME LOOP (Input -> Update -> Render)
+// ==========================================
+let lastTime = performance.now();
+function gameLoop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  update(dt);
+  render();
+  requestAnimationFrame(gameLoop);
+}
+
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>

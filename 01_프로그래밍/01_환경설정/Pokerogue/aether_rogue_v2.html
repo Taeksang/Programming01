@@ -1,0 +1,1187 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AETHER ROGUE v2 : 듀오 & 엘리멘탈 에디션</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+  body {
+    background-color: #0b0e14;
+    color: #e2e8f0;
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  #game-container {
+    position: relative;
+    width: 960px;
+    height: 640px;
+    border: 3px solid #2d3748;
+    border-radius: 12px;
+    box-shadow: 0 0 40px rgba(56, 189, 248, 0.25);
+    background: #111827;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #ui-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .interactive {
+    pointer-events: auto;
+  }
+  /* Title Screen */
+  #title-screen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at center, rgba(30, 41, 59, 0.85) 0%, rgba(11, 14, 20, 0.96) 100%);
+    z-index: 10;
+    padding: 20px;
+  }
+  .game-title {
+    font-size: 46px;
+    font-weight: 900;
+    letter-spacing: 3px;
+    background: linear-gradient(90deg, #38bdf8, #818cf8, #f472b6);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: 0 4px 20px rgba(56, 189, 248, 0.4);
+    margin-bottom: 6px;
+  }
+  .game-subtitle {
+    font-size: 16px;
+    color: #94a3b8;
+    margin-bottom: 24px;
+    letter-spacing: 1px;
+  }
+  .setup-panel {
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 20px 28px;
+    width: 680px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .setup-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .setup-label {
+    font-size: 15px;
+    font-weight: bold;
+    color: #cbd5e1;
+    min-width: 120px;
+  }
+  .btn-group {
+    display: flex;
+    gap: 8px;
+    flex: 1;
+  }
+  .opt-btn {
+    flex: 1;
+    padding: 10px 12px;
+    border: 2px solid #334155;
+    background: #1e293b;
+    color: #94a3b8;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .opt-btn:hover {
+    border-color: #64748b;
+    color: #f8fafc;
+  }
+  .opt-btn.active {
+    border-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.2);
+    color: #38bdf8;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.3);
+  }
+  .starter-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    flex: 1;
+  }
+  .starter-card {
+    background: #1e293b;
+    border: 2px solid #334155;
+    border-radius: 8px;
+    padding: 8px;
+    text-align: center;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  .starter-card:hover {
+    transform: translateY(-2px);
+    border-color: #64748b;
+  }
+  .starter-card.active {
+    border-color: #fbbf24;
+    background: rgba(251, 191, 36, 0.15);
+  }
+  .start-btn {
+    padding: 14px 48px;
+    font-size: 20px;
+    font-weight: 900;
+    color: #0f172a;
+    background: linear-gradient(135deg, #38bdf8, #34d399);
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(52, 211, 153, 0.4);
+    transition: transform 0.15s;
+  }
+  .start-btn:hover {
+    transform: scale(1.04);
+  }
+  .type-chart-btn {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    background: #1e293b;
+    border: 1px solid #475569;
+    color: #e2e8f0;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: bold;
+    cursor: pointer;
+    z-index: 30;
+  }
+  .type-chart-btn:hover {
+    background: #334155;
+  }
+
+  /* Battle HUD */
+  #battle-hud {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 20px;
+    background: linear-gradient(180deg, rgba(15,23,42,0.92) 0%, rgba(15,23,42,0) 100%);
+  }
+  .wave-badge {
+    background: #1e293b;
+    border: 1px solid #38bdf8;
+    color: #38bdf8;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-weight: bold;
+    font-size: 15px;
+  }
+  .gold-badge {
+    background: #1e293b;
+    border: 1px solid #fbbf24;
+    color: #fbbf24;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-weight: bold;
+    font-size: 15px;
+    margin-right: 110px;
+  }
+
+  /* Bottom Control Panel */
+  .bottom-panel {
+    height: 195px;
+    background: rgba(15, 23, 42, 0.96);
+    border-top: 2px solid #334155;
+    display: flex;
+    padding: 12px 18px;
+    gap: 16px;
+  }
+  .log-box {
+    width: 340px;
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 14px;
+    line-height: 1.55;
+    color: #e2e8f0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .skills-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .turn-indicator {
+    font-size: 14px;
+    font-weight: bold;
+    color: #38bdf8;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .skill-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    flex: 1;
+  }
+  .skill-btn {
+    background: #1e293b;
+    border: 2px solid #475569;
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: #f8fafc;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: all 0.12s;
+    position: relative;
+  }
+  .skill-btn:hover:not(:disabled) {
+    background: #273549;
+    border-color: #94a3b8;
+    transform: translateY(-1px);
+  }
+  .skill-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .skill-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: bold;
+    font-size: 14px;
+  }
+  .skill-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: #94a3b8;
+    margin-top: 4px;
+  }
+  .eff-badge {
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: bold;
+  }
+  .eff-super { background: rgba(239, 68, 68, 0.25); color: #fca5a5; border: 1px solid #ef4444; }
+  .eff-weak { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid #64748b; }
+  .eff-normal { background: rgba(56, 189, 248, 0.15); color: #7dd3fc; }
+
+  /* Shop & Result Overlay */
+  .modal-screen {
+    position: absolute;
+    inset: 0;
+    background: rgba(11, 14, 20, 0.92);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    padding: 24px;
+  }
+  .shop-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    width: 780px;
+    margin: 20px 0;
+  }
+  .shop-card {
+    background: #1e293b;
+    border: 2px solid #334155;
+    border-radius: 10px;
+    padding: 16px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .shop-btn {
+    background: #fbbf24;
+    color: #0f172a;
+    border: none;
+    padding: 8px;
+    border-radius: 6px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .shop-btn:disabled {
+    background: #475569;
+    color: #94a3b8;
+    cursor: not-allowed;
+  }
+
+  /* Type Chart Modal */
+  #type-modal {
+    position: absolute;
+    inset: 0;
+    background: rgba(11, 14, 20, 0.95);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 40;
+    padding: 20px;
+  }
+  .chart-table {
+    border-collapse: collapse;
+    margin: 16px 0;
+    font-size: 13px;
+    background: #1e293b;
+  }
+  .chart-table th, .chart-table td {
+    border: 1px solid #334155;
+    padding: 8px 10px;
+    text-align: center;
+  }
+  .type-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: bold;
+    color: #fff;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <canvas id="gameCanvas" width="960" height="640"></canvas>
+
+  <div id="ui-overlay">
+    <button class="type-chart-btn interactive" onclick="toggleTypeChart()">📊 속성 상성표</button>
+
+    <!-- TITLE SCREEN -->
+    <div id="title-screen" class="interactive">
+      <div class="game-title">AETHER ROGUE v2</div>
+      <div class="game-subtitle">2인 협동 / 대전 & 8대 속성 상성 시스템 에디션</div>
+
+      <div class="setup-panel">
+        <div class="setup-row">
+          <div class="setup-label">🎮 플레이 모드</div>
+          <div class="btn-group" id="mode-group">
+            <button class="opt-btn active" onclick="selectMode('1P', this)">1인 싱글 모드</button>
+            <button class="opt-btn" onclick="selectMode('2P_COOP', this)">2인 협동 (vs 웨이브)</button>
+            <button class="opt-btn" onclick="selectMode('2P_PVP', this)">2인 대전 (1P vs 2P)</button>
+          </div>
+        </div>
+
+        <div class="setup-row">
+          <div class="setup-label">⚖️ 난이도 설정</div>
+          <div class="btn-group" id="diff-group">
+            <button class="opt-btn active" onclick="selectDiff('EASY', this)">쉬움 (입문 추천)</button>
+            <button class="opt-btn" onclick="selectDiff('NORMAL', this)">보통 (표준 밸런스)</button>
+            <button class="opt-btn" onclick="selectDiff('HARD', this)">어려움 (도전용)</button>
+          </div>
+        </div>
+
+        <div class="setup-row">
+          <div class="setup-label">🔥 1P 스타터</div>
+          <div class="starter-grid" id="p1-starters"></div>
+        </div>
+
+        <div class="setup-row" id="p2-starter-row" style="display:none;">
+          <div class="setup-label">⚡ 2P 스타터</div>
+          <div class="starter-grid" id="p2-starters"></div>
+        </div>
+      </div>
+
+      <button class="start-btn" onclick="startGame()">모험 시작하기</button>
+    </div>
+
+    <!-- BATTLE HUD -->
+    <div id="battle-hud">
+      <div class="top-bar">
+        <div class="wave-badge" id="hud-wave">WAVE 1</div>
+        <div class="gold-badge" id="hud-gold">💰 150 G</div>
+      </div>
+
+      <div class="bottom-panel interactive">
+        <div class="log-box" id="battle-log"></div>
+        <div class="skills-area">
+          <div class="turn-indicator">
+            <span id="turn-text">1P의 행동 선택</span>
+            <span id="target-hint" style="font-size:12px; color:#fbbf24;"></span>
+          </div>
+          <div class="skill-grid" id="skill-buttons"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHOP SCREEN -->
+    <div id="shop-screen" class="modal-screen interactive">
+      <h2 style="font-size:28px; color:#38bdf8; margin-bottom:6px;">✨ 에테르 정비소 (상점)</h2>
+      <p id="shop-gold-text" style="color:#fbbf24; font-weight:bold; font-size:16px;">보유 골드: 150 G</p>
+      <div class="shop-grid" id="shop-items"></div>
+      <button class="start-btn" style="padding:10px 36px; font-size:17px;" onclick="nextWave()">다음 웨이브로 출발 ➔</button>
+    </div>
+
+    <!-- RESULT SCREEN -->
+    <div id="result-screen" class="modal-screen interactive">
+      <h2 id="result-title" style="font-size:36px; margin-bottom:10px;">전투 종료</h2>
+      <p id="result-desc" style="font-size:18px; color:#cbd5e1; margin-bottom:24px;"></p>
+      <button class="start-btn" onclick="returnToTitle()">타이틀 화면으로</button>
+    </div>
+
+    <!-- TYPE CHART MODAL -->
+    <div id="type-modal" class="interactive">
+      <h3 style="font-size:22px; color:#38bdf8;">⚔️ 8대 속성 상성표 (공격 타입 ➔ 방어 타입)</h3>
+      <p style="font-size:13px; color:#94a3b8; margin-top:4px;">유리한 공격: <b style="color:#f87171;">1.8배 (효과가 굉장했다!)</b> / 불리한 공격: <b style="color:#94a3b8;">0.6배 (효과가 별로인 듯하다...)</b></p>
+      <div id="chart-container"></div>
+      <button class="opt-btn active" style="flex:none; padding:8px 28px;" onclick="toggleTypeChart()">닫기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ================= 1. 8 TYPES & EFFECTIVENESS =================
+const TYPES = {
+  FIRE:   { name: '불꽃', color: '#ef4444', icon: '🔥' },
+  WATER:  { name: '물',   color: '#3b82f6', icon: '💧' },
+  GRASS:  { name: '풀',   color: '#22c55e', icon: '🌿' },
+  ELEC:   { name: '전기', color: '#eab308', icon: '⚡' },
+  ICE:    { name: '얼음', color: '#06b6d4', icon: '❄️' },
+  EARTH:  { name: '땅',   color: '#b45309', icon: '⛰️' },
+  LIGHT:  { name: '빛',   color: '#f59e0b', icon: '✨' },
+  DARK:   { name: '어둠', color: '#8b5cf6', icon: '🌑' }
+};
+
+const TYPE_KEYS = Object.keys(TYPES);
+
+// Attacker -> Defender multiplier
+const TYPE_CHART = {
+  FIRE:  { GRASS: 1.8, ICE: 1.8, WATER: 0.6, FIRE: 0.6, EARTH: 0.6 },
+  WATER: { FIRE: 1.8, EARTH: 1.8, GRASS: 0.6, WATER: 0.6, ELEC: 0.6 },
+  GRASS: { WATER: 1.8, EARTH: 1.8, FIRE: 0.6, GRASS: 0.6, ICE: 0.6 },
+  ELEC:  { WATER: 1.8, ICE: 1.8, EARTH: 0.6, GRASS: 0.6, ELEC: 0.6 },
+  ICE:   { GRASS: 1.8, EARTH: 1.8, FIRE: 0.6, WATER: 0.6, ICE: 0.6 },
+  EARTH: { FIRE: 1.8, ELEC: 1.8, GRASS: 0.6, WATER: 0.6, ICE: 0.6 },
+  LIGHT: { DARK: 1.8, LIGHT: 0.6, GRASS: 0.6 },
+  DARK:  { LIGHT: 1.8, DARK: 0.6, FIRE: 0.6 }
+};
+
+function getTypeMultiplier(atkType, defType) {
+  if (TYPE_CHART[atkType] && TYPE_CHART[atkType][defType] !== undefined) {
+    return TYPE_CHART[atkType][defType];
+  }
+  return 1.0;
+}
+
+// ================= 2. CREATURE ROSTER =================
+const STARTERS = [
+  {
+    id: 'ignis', name: '이그니스', type: 'FIRE', hp: 130, atk: 34, def: 14, color: '#ef4444',
+    skills: [
+      { name: '화염방사', type: 'FIRE', power: 42, pp: 15, maxPp: 15 },
+      { name: '대지의 밟기', type: 'EARTH', power: 36, pp: 12, maxPp: 12 },
+      { name: '섬광탄', type: 'LIGHT', power: 34, pp: 12, maxPp: 12 },
+      { name: '기합 모으기', type: 'FIRE', power: 0, heal: 40, pp: 8, maxPp: 8 }
+    ]
+  },
+  {
+    id: 'aqua', name: '아쿠아린', type: 'WATER', hp: 140, atk: 31, def: 16, color: '#3b82f6',
+    skills: [
+      { name: '하이드로 펄스', type: 'WATER', power: 40, pp: 15, maxPp: 15 },
+      { name: '냉동 빔', type: 'ICE', power: 38, pp: 12, maxPp: 12 },
+      { name: '심해의 파동', type: 'DARK', power: 35, pp: 12, maxPp: 12 },
+      { name: '치유의 물결', type: 'WATER', power: 0, heal: 45, pp: 8, maxPp: 8 }
+    ]
+  },
+  {
+    id: 'sylvan', name: '실바니아', type: 'GRASS', hp: 135, atk: 32, def: 15, color: '#22c55e',
+    skills: [
+      { name: '리프 블레이드', type: 'GRASS', power: 41, pp: 15, maxPp: 15 },
+      { name: '지진 강타', type: 'EARTH', power: 38, pp: 12, maxPp: 12 },
+      { name: '성스러운 빛', type: 'LIGHT', power: 36, pp: 12, maxPp: 12 },
+      { name: '광합성', type: 'GRASS', power: 0, heal: 45, pp: 8, maxPp: 8 }
+    ]
+  },
+  {
+    id: 'volt', name: '볼트릭스', type: 'ELEC', hp: 125, atk: 36, def: 13, color: '#eab308',
+    skills: [
+      { name: '썬더볼트', type: 'ELEC', power: 43, pp: 15, maxPp: 15 },
+      { name: '빙결 스파크', type: 'ICE', power: 37, pp: 12, maxPp: 12 },
+      { name: '그림자 찌르기', type: 'DARK', power: 36, pp: 12, maxPp: 12 },
+      { name: '전자기 충전', type: 'ELEC', power: 0, heal: 38, pp: 8, maxPp: 8 }
+    ]
+  }
+];
+
+const ENEMY_POOL = [
+  { name: '슬라임 젤리', type: 'WATER', baseHp: 75, baseAtk: 18, color: '#60a5fa' },
+  { name: '숲의 덤불늑대', type: 'GRASS', baseHp: 80, baseAtk: 20, color: '#4ade80' },
+  { name: '화산 도마뱀', type: 'FIRE', baseHp: 85, baseAtk: 22, color: '#f87171' },
+  { name: '스파크 박쥐', type: 'ELEC', baseHp: 72, baseAtk: 23, color: '#facc15' },
+  { name: '빙하 골렘', type: 'ICE', baseHp: 95, baseAtk: 19, color: '#22d3ee' },
+  { name: '바위 두더지', type: 'EARTH', baseHp: 90, baseAtk: 21, color: '#d97706' },
+  { name: '루미너스 정령', type: 'LIGHT', baseHp: 78, baseAtk: 24, color: '#fcd34d' },
+  { name: '나이트메어 섀도우', type: 'DARK', baseHp: 82, baseAtk: 24, color: '#a78bfa' }
+];
+
+// ================= 3. GAME STATE =================
+let gameState = {
+  screen: 'TITLE',
+  mode: '1P',       // '1P', '2P_COOP', '2P_PVP'
+  difficulty: 'EASY', // 'EASY', 'NORMAL', 'HARD'
+  p1StarterIdx: 0,
+  p2StarterIdx: 1,
+  wave: 1,
+  gold: 150,
+  allies: [],
+  enemies: [],
+  turnQueue: [],
+  currentActorIdx: 0,
+  selectedTargetIdx: 0,
+  animating: false,
+  particles: [],
+  floatingTexts: [],
+  shakeTimer: 0
+};
+
+const DIFF_CONFIG = {
+  EASY:   { enemyHpMult: 0.72, enemyAtkMult: 0.70, startGold: 200, rewardMult: 1.3 },
+  NORMAL: { enemyHpMult: 0.95, enemyAtkMult: 0.90, startGold: 150, rewardMult: 1.0 },
+  HARD:   { enemyHpMult: 1.25, enemyAtkMult: 1.15, startGold: 100, rewardMult: 0.9 }
+};
+
+// ================= 4. UI INITIALIZATION =================
+function initSetupUI() {
+  const p1Container = document.getElementById('p1-starters');
+  const p2Container = document.getElementById('p2-starters');
+  p1Container.innerHTML = '';
+  p2Container.innerHTML = '';
+
+  STARTERS.forEach((s, idx) => {
+    const t = TYPES[s.type];
+    const card1 = document.createElement('div');
+    card1.className = `starter-card ${idx === gameState.p1StarterIdx ? 'active' : ''}`;
+    card1.innerHTML = `<div style="font-size:20px;">${t.icon}</div><div style="font-weight:bold; font-size:13px; margin:2px 0;">${s.name}</div><span class="type-pill" style="background:${t.color}">${t.name}</span>`;
+    card1.onclick = () => { gameState.p1StarterIdx = idx; initSetupUI(); };
+    p1Container.appendChild(card1);
+
+    const card2 = document.createElement('div');
+    card2.className = `starter-card ${idx === gameState.p2StarterIdx ? 'active' : ''}`;
+    card2.innerHTML = `<div style="font-size:20px;">${t.icon}</div><div style="font-weight:bold; font-size:13px; margin:2px 0;">${s.name}</div><span class="type-pill" style="background:${t.color}">${t.name}</span>`;
+    card2.onclick = () => { gameState.p2StarterIdx = idx; initSetupUI(); };
+    p2Container.appendChild(card2);
+  });
+
+  // Build Type Chart Table
+  let html = '<table class="chart-table"><tr><th>공격 \ 방어</th>';
+  TYPE_KEYS.forEach(k => {
+    html += `<th><span class="type-pill" style="background:${TYPES[k].color}">${TYPES[k].icon}${TYPES[k].name}</span></th>`;
+  });
+  html += '</tr>';
+  TYPE_KEYS.forEach(atk => {
+    html += `<tr><th><span class="type-pill" style="background:${TYPES[atk].color}">${TYPES[atk].icon}${TYPES[atk].name}</span></th>`;
+    TYPE_KEYS.forEach(def => {
+      const m = getTypeMultiplier(atk, def);
+      let cell = '<span style="color:#64748b;">1.0</span>';
+      if (m > 1.0) cell = '<b style="color:#f87171;">1.8×</b>';
+      else if (m < 1.0) cell = '<span style="color:#94a3b8;">0.6×</span>';
+      html += `<td>${cell}</td>`;
+    });
+    html += '</tr>';
+  });
+  html += '</table>';
+  document.getElementById('chart-container').innerHTML = html;
+}
+
+function selectMode(mode, btn) {
+  gameState.mode = mode;
+  document.querySelectorAll('#mode-group .opt-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('p2-starter-row').style.display = (mode === '1P') ? 'none' : 'flex';
+}
+
+function selectDiff(diff, btn) {
+  gameState.difficulty = diff;
+  document.querySelectorAll('#diff-group .opt-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+function toggleTypeChart() {
+  const modal = document.getElementById('type-modal');
+  modal.style.display = (modal.style.display === 'flex') ? 'none' : 'flex';
+}
+
+// ================= 5. GAME FLOW & COMBAT LOGIC =================
+function cloneUnit(template, ownerLabel, isPlayerSide, x, y) {
+  return {
+    name: `${ownerLabel} ${template.name}`,
+    shortName: template.name,
+    owner: ownerLabel,
+    type: template.type,
+    maxHp: template.hp,
+    hp: template.hp,
+    atk: template.atk,
+    def: template.def || 10,
+    color: template.color,
+    isPlayerSide: isPlayerSide,
+    x: x,
+    y: y,
+    skills: template.skills.map(sk => ({ ...sk }))
+  };
+}
+
+function startGame() {
+  const cfg = DIFF_CONFIG[gameState.difficulty];
+  gameState.wave = 1;
+  gameState.gold = cfg.startGold;
+  gameState.allies = [];
+  gameState.enemies = [];
+
+  if (gameState.mode === '1P') {
+    gameState.allies.push(cloneUnit(STARTERS[gameState.p1StarterIdx], '[1P]', true, 230, 260));
+  } else if (gameState.mode === '2P_COOP') {
+    gameState.allies.push(cloneUnit(STARTERS[gameState.p1StarterIdx], '[1P]', true, 210, 185));
+    gameState.allies.push(cloneUnit(STARTERS[gameState.p2StarterIdx], '[2P]', true, 250, 335));
+  } else if (gameState.mode === '2P_PVP') {
+    gameState.allies.push(cloneUnit(STARTERS[gameState.p1StarterIdx], '[1P]', true, 230, 260));
+    gameState.enemies.push(cloneUnit(STARTERS[gameState.p2StarterIdx], '[2P]', false, 730, 260));
+  }
+
+  document.getElementById('title-screen').style.display = 'none';
+  document.getElementById('battle-hud').style.display = 'flex';
+  gameState.screen = 'BATTLE';
+
+  if (gameState.mode !== '2P_PVP') {
+    spawnWaveEnemies();
+  }
+  startRound();
+}
+
+function spawnWaveEnemies() {
+  const cfg = DIFF_CONFIG[gameState.difficulty];
+  gameState.enemies = [];
+  const count = (gameState.mode === '2P_COOP') ? 2 : (gameState.wave >= 3 ? 2 : 1);
+  const scale = 1 + (gameState.wave - 1) * 0.18;
+
+  for (let i = 0; i < count; i++) {
+    const base = ENEMY_POOL[Math.floor(Math.random() * ENEMY_POOL.length)];
+    const hp = Math.round(base.baseHp * scale * cfg.enemyHpMult);
+    const atk = Math.round(base.baseAtk * scale * cfg.enemyAtkMult);
+    const yPos = count === 1 ? 260 : (i === 0 ? 185 : 335);
+    const xPos = count === 1 ? 730 : (i === 0 ? 710 : 750);
+
+    // Give enemies 2 elemental attacks
+    const secondType = TYPE_KEYS[(TYPE_KEYS.indexOf(base.type) + 2) % TYPE_KEYS.length];
+    gameState.enemies.push({
+      name: `야생 ${base.name}`,
+      shortName: base.name,
+      owner: 'CPU',
+      type: base.type,
+      maxHp: hp,
+      hp: hp,
+      atk: atk,
+      def: 10 + gameState.wave * 2,
+      color: base.color,
+      isPlayerSide: false,
+      x: xPos,
+      y: yPos,
+      skills: [
+        { name: `${TYPES[base.type].name} 돌진`, type: base.type, power: 34, pp: 99, maxPp: 99 },
+        { name: `${TYPES[secondType].name} 견제`, type: secondType, power: 30, pp: 99, maxPp: 99 }
+      ]
+    });
+  }
+}
+
+function logMessage(msg, color = '#e2e8f0') {
+  const logBox = document.getElementById('battle-log');
+  const line = document.createElement('div');
+  line.style.color = color;
+  line.innerHTML = msg;
+  logBox.appendChild(line);
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+function updateHUD() {
+  document.getElementById('hud-wave').textContent =
+    gameState.mode === '2P_PVP' ? '⚔️ 2인 로컬 대전 (PvP)' : `WAVE ${gameState.wave} (${gameState.difficulty})`;
+  document.getElementById('hud-gold').textContent = `💰 ${gameState.gold} G`;
+}
+
+function startRound() {
+  updateHUD();
+  document.getElementById('battle-log').innerHTML = '';
+  if (gameState.mode === '2P_PVP') {
+    logMessage('🔥 <b>1P vs 2P 로컬 대전</b>이 시작되었습니다!', '#38bdf8');
+  } else {
+    logMessage(`🌊 <b>WAVE ${gameState.wave}</b> 적들이 나타났습니다!`, '#38bdf8');
+  }
+  buildTurnQueue();
+  nextTurn();
+}
+
+function buildTurnQueue() {
+  gameState.turnQueue = [
+    ...gameState.allies.filter(u => u.hp > 0),
+    ...gameState.enemies.filter(u => u.hp > 0)
+  ];
+  gameState.currentActorIdx = 0;
+}
+
+function getValidTargets(actor) {
+  return actor.isPlayerSide
+    ? gameState.enemies.filter(u => u.hp > 0)
+    : gameState.allies.filter(u => u.hp > 0);
+}
+
+function nextTurn() {
+  // Check Win/Loss
+  const alliesAlive = gameState.allies.some(u => u.hp > 0);
+  const enemiesAlive = gameState.enemies.some(u => u.hp > 0);
+
+  if (!alliesAlive || !enemiesAlive) {
+    handleBattleEnd(alliesAlive);
+    return;
+  }
+
+  // Skip dead actors
+  while (gameState.currentActorIdx < gameState.turnQueue.length &&
+         gameState.turnQueue[gameState.currentActorIdx].hp <= 0) {
+    gameState.currentActorIdx++;
+  }
+
+  if (gameState.currentActorIdx >= gameState.turnQueue.length) {
+    buildTurnQueue();
+  }
+
+  const actor = gameState.turnQueue[gameState.currentActorIdx];
+  const targets = getValidTargets(actor);
+  gameState.selectedTargetIdx = 0;
+
+  if (actor.owner === 'CPU') {
+    document.getElementById('turn-text').textContent = `⏳ ${actor.name}의 턴...`;
+    document.getElementById('target-hint').textContent = '';
+    document.getElementById('skill-buttons').innerHTML = '';
+    setTimeout(() => executeEnemyTurn(actor), 750);
+  } else {
+    renderPlayerControls(actor, targets);
+  }
+}
+
+function renderPlayerControls(actor, targets) {
+  const target = targets[gameState.selectedTargetIdx];
+  const tType = TYPES[target.type];
+
+  document.getElementById('turn-text').innerHTML =
+    `<span style="color:${actor.color}">▶ ${actor.name}</span>의 행동 선택`;
+
+  const hintEl = document.getElementById('target-hint');
+  if (targets.length > 1) {
+    hintEl.innerHTML = `대상: ${target.shortName} (${tType.icon}${tType.name}) <button onclick="cycleTarget()" style="background:#334155; color:#fff; border:none; border-radius:4px; padding:2px 6px; cursor:pointer; margin-left:4px;">대상 변경 ↻</button>`;
+  } else {
+    hintEl.innerHTML = `대상: ${target.shortName} (${tType.icon}${tType.name})`;
+  }
+
+  const grid = document.getElementById('skill-buttons');
+  grid.innerHTML = '';
+
+  actor.skills.forEach((sk, idx) => {
+    const skType = TYPES[sk.type];
+    const btn = document.createElement('button');
+    btn.className = 'skill-btn';
+    btn.disabled = sk.pp <= 0;
+
+    let effTag = '';
+    if (sk.power > 0) {
+      const mult = getTypeMultiplier(sk.type, target.type);
+      if (mult > 1.0) effTag = `<span class="eff-badge eff-super">상성 유리 1.8×</span>`;
+      else if (mult < 1.0) effTag = `<span class="eff-badge eff-weak">상성 불리 0.6×</span>`;
+      else effTag = `<span class="eff-badge eff-normal">보통 1.0×</span>`;
+    } else {
+      effTag = `<span class="eff-badge" style="background:rgba(52,211,153,0.2); color:#6ee7b7;">회복 +${sk.heal}</span>`;
+    }
+
+    btn.innerHTML = `
+      <div class="skill-header">
+        <span>${skType.icon} ${sk.name}</span>
+        ${effTag}
+      </div>
+      <div class="skill-meta">
+        <span>속성: ${skType.name} | 위력: ${sk.power || '-'}</span>
+        <span>PP ${sk.pp}/${sk.maxPp}</span>
+      </div>
+    `;
+    btn.onclick = () => performSkill(actor, target, sk);
+    grid.appendChild(btn);
+  });
+}
+
+function cycleTarget() {
+  const actor = gameState.turnQueue[gameState.currentActorIdx];
+  const targets = getValidTargets(actor);
+  gameState.selectedTargetIdx = (gameState.selectedTargetIdx + 1) % targets.length;
+  renderPlayerControls(actor, targets);
+}
+
+function executeEnemyTurn(actor) {
+  const targets = getValidTargets(actor);
+  const target = targets[Math.floor(Math.random() * targets.length)];
+  const skill = actor.skills[Math.floor(Math.random() * actor.skills.length)];
+  performSkill(actor, target, skill);
+}
+
+function performSkill(actor, target, skill) {
+  if (gameState.animating) return;
+  gameState.animating = true;
+  document.getElementById('skill-buttons').innerHTML = '';
+
+  if (skill.pp < 90) skill.pp = Math.max(0, skill.pp - 1);
+
+  if (skill.heal) {
+    const healed = Math.min(actor.maxHp - actor.hp, skill.heal);
+    actor.hp += healed;
+    spawnFloatingText(actor.x, actor.y - 45, `+${healed} HP`, '#34d399', 20);
+    spawnParticles(actor.x, actor.y, '#34d399', 16);
+    logMessage(`💚 <b>${actor.name}</b>의 [${skill.name}]! 체력을 <b>${healed}</b> 회복했다!`, '#6ee7b7');
+  } else {
+    const mult = getTypeMultiplier(skill.type, target.type);
+    const rawDmg = (actor.atk * (skill.power / 28)) - (target.def * 0.35);
+    const variance = 0.92 + Math.random() * 0.16;
+    const finalDmg = Math.max(4, Math.round(rawDmg * mult * variance));
+
+    target.hp = Math.max(0, target.hp - finalDmg);
+    gameState.shakeTimer = mult > 1.0 ? 16 : 8;
+
+    const skColor = TYPES[skill.type].color;
+    spawnParticles(target.x, target.y, skColor, mult > 1.0 ? 28 : 15);
+    spawnFloatingText(target.x, target.y - 40, `-${finalDmg}`, mult > 1.0 ? '#ef4444' : '#f8fafc', mult > 1.0 ? 24 : 18);
+
+    logMessage(`⚔️ <b>${actor.name}</b>의 <b>[${skill.name}]</b>! ➔ <b>${target.name}</b>에게 <b>${finalDmg}</b> 데미지!`);
+
+    if (mult > 1.0) {
+      spawnFloatingText(target.x, target.y - 68, '효과가 굉장했다! (1.8×)', '#fbbf24', 16);
+      logMessage(`🔥 <b>효과가 굉장했다!</b> (${TYPES[skill.type].name} ➔ ${TYPES[target.type].name} 유리한 상성!)`, '#f87171');
+    } else if (mult < 1.0) {
+      spawnFloatingText(target.x, target.y - 68, '효과가 별로인 듯하다... (0.6×)', '#94a3b8', 14);
+      logMessage(`🛡️ <b>효과가 별로인 듯하다...</b> (${TYPES[skill.type].name} ➔ ${TYPES[target.type].name} 불리한 상성)`, '#94a3b8');
+    }
+
+    if (target.hp <= 0) {
+      logMessage(`💀 <b>${target.name}</b>(이)가 쓰러졌다!`, '#fca5a5');
+    }
+  }
+
+  setTimeout(() => {
+    gameState.animating = false;
+    gameState.currentActorIdx++;
+    nextTurn();
+  }, 850);
+}
+
+function handleBattleEnd(alliesWon) {
+  if (gameState.mode === '2P_PVP') {
+    document.getElementById('battle-hud').style.display = 'none';
+    const res = document.getElementById('result-screen');
+    res.style.display = 'flex';
+    document.getElementById('result-title').textContent = alliesWon ? '🏆 1P 승리!' : '🏆 2P 승리!';
+    document.getElementById('result-title').style.color = alliesWon ? '#38bdf8' : '#f472b6';
+    document.getElementById('result-desc').textContent = '치열한 속성 상성 대결의 승자가 결정되었습니다!';
+    return;
+  }
+
+  if (!alliesWon) {
+    document.getElementById('battle-hud').style.display = 'none';
+    const res = document.getElementById('result-screen');
+    res.style.display = 'flex';
+    document.getElementById('result-title').textContent = '💀 탐험 실패 (GAME OVER)';
+    document.getElementById('result-title').style.color = '#ef4444';
+    document.getElementById('result-desc').textContent = `최종 도달 기록: WAVE ${gameState.wave}`;
+    return;
+  }
+
+  // Wave Cleared
+  const cfg = DIFF_CONFIG[gameState.difficulty];
+  const reward = Math.round((70 + gameState.wave * 25) * cfg.rewardMult);
+  gameState.gold += reward;
+  logMessage(`🎉 <b>WAVE ${gameState.wave} 클리어!</b> 보상 <b>+${reward} G</b> 획득!`, '#fbbf24');
+
+  setTimeout(() => {
+    openShop();
+  }, 900);
+}
+
+// ================= 6. SHOP SYSTEM =================
+function openShop() {
+  document.getElementById('battle-hud').style.display = 'none';
+  const shop = document.getElementById('shop-screen');
+  shop.style.display = 'flex';
+  renderShopItems();
+}
+
+function renderShopItems() {
+  document.getElementById('shop-gold-text').textContent = `보유 골드: ${gameState.gold} G`;
+  const container = document.getElementById('shop-items');
+
+  const items = [
+    {
+      name: '🧪 전체 회복 포션',
+      desc: '아군 전원의 HP 60% 회복 및 쓰러진 동료 부활',
+      cost: 50,
+      action: () => {
+        gameState.allies.forEach(u => {
+          u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * 0.6));
+        });
+      }
+    },
+    {
+      name: '🔋 에테르 PP 충전기',
+      desc: '아군 전원의 모든 스킬 PP 완전 회복',
+      cost: 40,
+      action: () => {
+        gameState.allies.forEach(u => u.skills.forEach(s => s.pp = s.maxPp));
+      }
+    },
+    {
+      name: '⚔️ 공격력 강화 코어',
+      desc: '아군 전원의 공격력 +6, 최대 체력 +20 영구 상승',
+      cost: 80,
+      action: () => {
+        gameState.allies.forEach(u => {
+          u.atk += 6;
+          u.maxHp += 20;
+          u.hp += 20;
+        });
+      }
+    }
+  ];
+
+  container.innerHTML = '';
+  items.forEach(item => {
+    const card = document.createElement('div');
+    card.className = 'shop-card';
+    card.innerHTML = `
+      <div>
+        <div style="font-size:18px; font-weight:bold; color:#f8fafc; margin-bottom:6px;">${item.name}</div>
+        <div style="font-size:13px; color:#94a3b8; line-height:1.4;">${item.desc}</div>
+      </div>
+      <button class="shop-btn" ${gameState.gold < item.cost ? 'disabled' : ''}>구매하기 (${item.cost} G)</button>
+    `;
+    card.querySelector('button').onclick = () => {
+      if (gameState.gold >= item.cost) {
+        gameState.gold -= item.cost;
+        item.action();
+        renderShopItems();
+      }
+    };
+    container.appendChild(card);
+  });
+}
+
+function nextWave() {
+  document.getElementById('shop-screen').style.display = 'none';
+  document.getElementById('battle-hud').style.display = 'flex';
+  gameState.wave++;
+  spawnWaveEnemies();
+  startRound();
+}
+
+function returnToTitle() {
+  document.getElementById('result-screen').style.display = 'none';
+  document.getElementById('title-screen').style.display = 'flex';
+  gameState.screen = 'TITLE';
+}
+
+// ================= 7. CANVAS RENDERING & EFFECTS =================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+function spawnParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1.5 + Math.random() * 4.5;
+    gameState.particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 28 + Math.random() * 15,
+      color,
+      size: 3 + Math.random() * 4
+    });
+  }
+}
+
+function spawnFloatingText(x, y, text, color, size = 18) {
+  gameState.floatingTexts.push({
+    x, y, text, color, size, life: 55
+  });
+}
+
+function drawCreature(unit, time) {
+  if (unit.hp <= 0) return;
+  const bob = Math.sin(time * 0.004 + unit.x) * 5;
+  const x = unit.x;
+  const y = unit.y + bob;
+  const tInfo = TYPES[unit.type];
+
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath();
+  ctx.ellipse(x, unit.y + 42, 36, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Aura ring if active turn
+  const activeUnit = gameState.turnQueue[gameState.currentActorIdx];
+  if (activeUnit === unit) {
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(x, unit.y + 42, 44, 16, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Body
+  ctx.fillStyle = unit.color;
+  ctx.beginPath();
+  ctx.arc(x, y, 32, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+
+  // Eyes
+  const dir = unit.isPlayerSide ? 1 : -1;
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(x + dir * 10, y - 6, 4.5, 0, Math.PI * 2);
+  ctx.arc(x + dir * 22, y - 6, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Name & Type Tag
+  ctx.font = 'bold 13px Malgun Gothic';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText(`${tInfo.icon} ${unit.name}`, x, y - 54);
+
+  // HP Bar
+  const barW = 96;
+  const barH = 10;
+  const hpRatio = Math.max(0, unit.hp / unit.maxHp);
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(x - barW / 2, y - 46, barW, barH);
+  ctx.fillStyle = hpRatio > 0.5 ? '#22c55e' : (hpRatio > 0.25 ? '#eab308' : '#ef4444');
+  ctx.fillRect(x - barW / 2, y - 46, barW * hpRatio, barH);
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x - barW / 2, y - 46, barW, barH);
+
+  ctx.font = '11px Malgun Gothic';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillText(`${unit.hp} / ${unit.maxHp}`, x, y + 60);
+}
+
+function renderLoop(time) {
+  ctx.save();
+  if (gameState.shakeTimer > 0) {
+    const dx = (Math.random() - 0.5) * 10;
+    const dy = (Math.random() - 0.5) * 10;
+    ctx.translate(dx, dy);
+    gameState.shakeTimer--;
+  }
+
+  // Background Arena
+  const grad = ctx.createLinearGradient(0, 0, 0, 460);
+  grad.addColorStop(0, '#0f172a');
+  grad.addColorStop(1, '#1e293b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Grid floor
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+  ctx.lineWidth = 1;
+  for (let gx = 0; gx < canvas.width; gx += 48) {
+    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, 460); ctx.stroke();
+  }
+  for (let gy = 0; gy < 460; gy += 48) {
+    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); ctx.stroke();
+  }
+
+  if (gameState.screen === 'BATTLE') {
+    gameState.allies.forEach(u => drawCreature(u, time));
+    gameState.enemies.forEach(u => drawCreature(u, time));
+  }
+
+  // Particles
+  for (let i = gameState.particles.length - 1; i >= 0; i--) {
+    const p = gameState.particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life--;
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = Math.max(0, p.life / 40);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+    if (p.life <= 0) gameState.particles.splice(i, 1);
+  }
+  ctx.globalAlpha = 1;
+
+  // Floating Texts
+  for (let i = gameState.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = gameState.floatingTexts[i];
+    ft.y -= 0.7;
+    ft.life--;
+    ctx.font = `bold ${ft.size}px Malgun Gothic`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = ft.color;
+    ctx.globalAlpha = Math.max(0, ft.life / 55);
+    ctx.fillText(ft.text, ft.x, ft.y);
+    if (ft.life <= 0) gameState.floatingTexts.splice(i, 1);
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+  requestAnimationFrame(renderLoop);
+}
+
+initSetupUI();
+requestAnimationFrame(renderLoop);
+</script>
+</body>
+</html>

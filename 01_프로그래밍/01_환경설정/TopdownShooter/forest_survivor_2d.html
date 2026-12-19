@@ -1,0 +1,1503 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FOREST SURVIVOR 2D - Scene Transition Edition</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+  body {
+    background-color: #0d130f;
+    color: #e8f5e9;
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #game-container {
+    position: relative;
+    width: 1024px;
+    height: 700px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85), 0 0 0 2px #2e4a36;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #142218;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+  }
+
+  /* Overlay Screens */
+  .screen-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: radial-gradient(circle at center, rgba(20, 38, 25, 0.88) 0%, rgba(9, 17, 12, 0.96) 100%);
+    backdrop-filter: blur(4px);
+    padding: 32px;
+    transition: opacity 0.25s ease;
+    z-index: 10;
+  }
+  .hidden {
+    display: none !important;
+  }
+
+  /* Typography */
+  .sub-badge {
+    font-size: 13px;
+    letter-spacing: 3px;
+    color: #81c784;
+    font-weight: 700;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+  }
+  h1.game-title {
+    font-size: 54px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    background: linear-gradient(180deg, #ffffff 0%, #a5d6a7 55%, #4caf50 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: 0 6px 24px rgba(76, 175, 80, 0.35);
+    margin-bottom: 14px;
+    text-align: center;
+  }
+  .game-desc {
+    max-width: 620px;
+    text-align: center;
+    color: #b9d4be;
+    font-size: 15px;
+    line-height: 1.6;
+    margin-bottom: 28px;
+  }
+
+  /* Controls Grid */
+  .controls-panel {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+    width: 640px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(129, 199, 132, 0.25);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 32px;
+  }
+  .control-item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: rgba(0, 0, 0, 0.28);
+    padding: 10px 14px;
+    border-radius: 8px;
+  }
+  .key-cap {
+    min-width: 78px;
+    text-align: center;
+    padding: 6px 10px;
+    background: #1f3324;
+    border: 1px solid #4caf50;
+    border-bottom-width: 3px;
+    border-radius: 6px;
+    font-weight: 800;
+    font-size: 13px;
+    color: #a5d6a7;
+  }
+  .control-info strong {
+    display: block;
+    font-size: 14px;
+    color: #fff;
+    margin-bottom: 2px;
+  }
+  .control-info span {
+    font-size: 12px;
+    color: #9cb8a2;
+  }
+
+  /* Buttons */
+  .btn {
+    padding: 14px 36px;
+    font-size: 17px;
+    font-weight: 800;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease;
+    letter-spacing: 0.5px;
+  }
+  .btn:active {
+    transform: translateY(2px);
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #43a047 0%, #2e7d32 100%);
+    color: #fff;
+    box-shadow: 0 6px 20px rgba(67, 160, 71, 0.45);
+  }
+  .btn-primary:hover {
+    background: linear-gradient(135deg, #4caf50 0%, #388e3c 100%);
+    transform: translateY(-2px);
+  }
+  .btn-secondary {
+    background: rgba(255, 255, 255, 0.1);
+    color: #dcedc8;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+  }
+  .btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.18);
+  }
+  .btn-gold {
+    background: linear-gradient(135deg, #fbc02d 0%, #f57f17 100%);
+    color: #1b1400;
+    box-shadow: 0 6px 20px rgba(251, 192, 45, 0.35);
+  }
+  .btn-gold:hover {
+    background: linear-gradient(135deg, #fdd835 0%, #f9a825 100%);
+    transform: translateY(-2px);
+  }
+  .btn-row {
+    display: flex;
+    gap: 16px;
+    margin-top: 24px;
+  }
+
+  /* Result Card */
+  .stats-box {
+    width: 460px;
+    background: rgba(15, 28, 19, 0.9);
+    border: 1px solid #3c6347;
+    border-radius: 12px;
+    padding: 22px 28px;
+    margin: 18px 0 8px;
+  }
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 16px;
+  }
+  .stat-row:last-child {
+    border-bottom: none;
+  }
+  .stat-label {
+    color: #a5c4ad;
+  }
+  .stat-val {
+    font-weight: 800;
+    color: #fff;
+  }
+  .stat-val.gold {
+    color: #ffd54f;
+  }
+
+  /* Shop Grid */
+  .shop-header-bar {
+    display: flex;
+    gap: 24px;
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(255, 213, 79, 0.35);
+    padding: 10px 24px;
+    border-radius: 999px;
+    margin: 10px 0 22px;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .shop-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    width: 860px;
+  }
+  .shop-card {
+    background: rgba(24, 42, 30, 0.92);
+    border: 1px solid #3b6147;
+    border-radius: 10px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .shop-card:hover {
+    border-color: #81c784;
+    transform: translateY(-2px);
+  }
+  .shop-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .shop-card-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: #fff;
+  }
+  .shop-lv {
+    font-size: 12px;
+    background: #274731;
+    color: #a5d6a7;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 700;
+  }
+  .shop-card-desc {
+    font-size: 13px;
+    color: #a7c4ae;
+    line-height: 1.45;
+    margin-bottom: 14px;
+  }
+  .shop-buy-btn {
+    width: 100%;
+    padding: 9px 12px;
+    border: none;
+    border-radius: 6px;
+    font-weight: 800;
+    font-size: 14px;
+    cursor: pointer;
+    background: #fbc02d;
+    color: #1c1500;
+    transition: background 0.15s;
+  }
+  .shop-buy-btn:hover:not(:disabled) {
+    background: #fdd835;
+  }
+  .shop-buy-btn:disabled {
+    background: #2c3b31;
+    color: #6c8273;
+    cursor: not-allowed;
+  }
+
+  /* In-game HUD */
+  #hud-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    z-index: 5;
+  }
+  .hud-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+  .hud-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 260px;
+    background: rgba(10, 20, 13, 0.72);
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(129, 199, 132, 0.25);
+  }
+  .bar-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .bar-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .bar-track {
+    width: 100%;
+    height: 10px;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .bar-fill-hp {
+    height: 100%;
+    background: linear-gradient(90deg, #ef5350, #66bb6a);
+    width: 100%;
+    transition: width 0.1s;
+  }
+  .bar-fill-stamina {
+    height: 100%;
+    background: linear-gradient(90deg, #29b6f6, #4dd0e1);
+    width: 100%;
+    transition: width 0.08s;
+  }
+
+  .hud-center {
+    text-align: center;
+    background: rgba(10, 20, 13, 0.72);
+    padding: 8px 22px;
+    border-radius: 999px;
+    border: 1px solid rgba(129, 199, 132, 0.3);
+  }
+  .hud-wave-title {
+    font-size: 18px;
+    font-weight: 900;
+    color: #a5d6a7;
+    letter-spacing: 1px;
+  }
+  .hud-enemy-left {
+    font-size: 12px;
+    color: #cfd8dc;
+    margin-top: 2px;
+  }
+
+  .hud-right {
+    display: flex;
+    gap: 14px;
+    background: rgba(10, 20, 13, 0.72);
+    padding: 10px 16px;
+    border-radius: 10px;
+    border: 1px solid rgba(129, 199, 132, 0.25);
+    font-size: 14px;
+    font-weight: 800;
+  }
+  .hud-gold {
+    color: #ffd54f;
+  }
+  .hud-score {
+    color: #81d4fa;
+  }
+
+  .hud-bottom {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+  .skill-badge {
+    background: rgba(10, 20, 13, 0.8);
+    border: 1px solid #4caf50;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 800;
+    color: #a5d6a7;
+  }
+  .skill-badge.cooldown {
+    border-color: #ffa726;
+    color: #ffcc80;
+  }
+
+  #wave-banner {
+    position: absolute;
+    top: 32%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 44px;
+    font-weight: 900;
+    color: #ffffff;
+    text-shadow: 0 4px 20px rgba(0, 0, 0, 0.9), 0 0 25px rgba(76, 175, 80, 0.8);
+    letter-spacing: 3px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    z-index: 6;
+  }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <canvas id="gameCanvas" width="1024" height="700"></canvas>
+
+  <!-- In-Game HUD -->
+  <div id="hud-layer" class="hidden">
+    <div class="hud-top">
+      <div class="hud-bars">
+        <div class="bar-wrap">
+          <div class="bar-label">
+            <span>체력 (HP)</span>
+            <span id="hud-hp-text">100 / 100</span>
+          </div>
+          <div class="bar-track"><div id="hud-hp-fill" class="bar-fill-hp"></div></div>
+        </div>
+        <div class="bar-wrap">
+          <div class="bar-label">
+            <span>스태미나 (Shift 대시)</span>
+            <span id="hud-stamina-text">100%</span>
+          </div>
+          <div class="bar-track"><div id="hud-stamina-fill" class="bar-fill-stamina"></div></div>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="hud-wave-title" id="hud-wave-text">WAVE 1</div>
+        <div class="hud-enemy-left" id="hud-enemy-text">남은 적: 0</div>
+      </div>
+
+      <div class="hud-right">
+        <div class="hud-gold">GOLD: <span id="hud-gold-text">0</span></div>
+        <div class="hud-score">SCORE: <span id="hud-score-text">0</span></div>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div id="hud-shotgun-badge" class="skill-badge">우클릭 산탄: 준비 완료</div>
+      <div style="font-size:12px; color:#9eb8a4; background:rgba(10,20,13,0.65); padding:6px 12px; border-radius:6px;">
+        WASD 이동 · Shift 무적 대시 · 좌클릭 연사 · 우클릭 산탄
+      </div>
+    </div>
+  </div>
+
+  <div id="wave-banner">WAVE 1 시작!</div>
+
+  <!-- 1. Title Scene -->
+  <div id="scene-title" class="screen-overlay">
+    <div class="sub-badge">2D TOP-DOWN ACTION SHOOTER</div>
+    <h1 class="game-title">FOREST SURVIVOR 2D</h1>
+    <p class="game-desc">
+      울창한 숲속의 나무와 바위를 엄폐물로 삼아 몰려오는 적들을 물리치세요.<br>
+      웨이브를 클리어하고 보급 상점에서 무기와 생존 장비를 강화해 끝까지 살아남으세요!
+    </p>
+
+    <div class="controls-panel">
+      <div class="control-item">
+        <div class="key-cap">W A S D</div>
+        <div class="control-info">
+          <strong>8방향 이동</strong>
+          <span>숲 지형과 엄폐물 사이를 기동</span>
+        </div>
+      </div>
+      <div class="control-item">
+        <div class="key-cap">SHIFT</div>
+        <div class="control-info">
+          <strong>대시 (회피)</strong>
+          <span>순간 가속 및 짧은 무적 판정 부여</span>
+        </div>
+      </div>
+      <div class="control-item">
+        <div class="key-cap">마우스 좌클릭</div>
+        <div class="control-info">
+          <strong>일반 사격 (연사 지원)</strong>
+          <span>커서 방향으로 정밀 탄환 발사</span>
+        </div>
+      </div>
+      <div class="control-item">
+        <div class="key-cap">마우스 우클릭</div>
+        <div class="control-info">
+          <strong>특수 사격 (산탄)</strong>
+          <span>부채꼴 광역 산탄 발사 (쿨타임 1.5초)</span>
+        </div>
+      </div>
+    </div>
+
+    <button id="btn-start-game" class="btn btn-primary">게임 시작</button>
+  </div>
+
+  <!-- 3. Result Scene -->
+  <div id="scene-result" class="screen-overlay hidden">
+    <div class="sub-badge" id="result-badge">WAVE CLEAR</div>
+    <h1 class="game-title" id="result-title" style="font-size:44px;">WAVE 1 클리어!</h1>
+
+    <div class="stats-box">
+      <div class="stat-row">
+        <span class="stat-label">도달 웨이브</span>
+        <span class="stat-val" id="res-wave">WAVE 1</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">처치한 적 수</span>
+        <span class="stat-val" id="res-kills">0 마리</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">클리어 보너스 골드</span>
+        <span class="stat-val gold" id="res-bonus">+0 G</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">현재 보유 골드</span>
+        <span class="stat-val gold" id="res-gold">0 G</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">누적 점수</span>
+        <span class="stat-val" id="res-score">0</span>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button id="btn-to-shop" class="btn btn-gold">상점으로 이동</button>
+      <button id="btn-to-title" class="btn btn-secondary">타이틀로 돌아가기</button>
+    </div>
+  </div>
+
+  <!-- 4. Shop Scene -->
+  <div id="scene-shop" class="screen-overlay hidden">
+    <div class="sub-badge">SUPPLY DEPOT</div>
+    <h1 class="game-title" style="font-size:42px; margin-bottom:6px;">숲속 보급 상점</h1>
+
+    <div class="shop-header-bar">
+      <span style="color:#a5d6a7;">다음 전투: <strong id="shop-next-wave" style="color:#fff;">WAVE 2</strong></span>
+      <span style="color:#ffd54f;">보유 골드: <strong id="shop-gold">0 G</strong></span>
+    </div>
+
+    <div class="shop-grid" id="shop-grid"></div>
+
+    <div class="btn-row">
+      <button id="btn-next-wave" class="btn btn-primary">다음 웨이브 출격</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width;
+  const H = canvas.height;
+
+  // UI Elements
+  const hudLayer = document.getElementById('hud-layer');
+  const sceneTitle = document.getElementById('scene-title');
+  const sceneResult = document.getElementById('scene-result');
+  const sceneShop = document.getElementById('scene-shop');
+  const waveBanner = document.getElementById('wave-banner');
+
+  // Core Data Schema
+  const gameState = {
+    currentScene: 'TITLE', // 'TITLE' | 'GAME' | 'RESULT' | 'SHOP'
+    wave: 1,
+    gold: 0,
+    score: 0,
+    killsInWave: 0,
+    totalKills: 0,
+    isGameOver: false,
+    player: {
+      x: W / 2,
+      y: H / 2,
+      radius: 16,
+      speed: 230,
+      hp: 100,
+      maxHp: 100,
+      stamina: 100,
+      maxStamina: 100,
+      staminaRegen: 26,
+      dashCost: 35,
+      isDashing: false,
+      dashTimer: 0,
+      dashDuration: 0.18,
+      dashDirX: 0,
+      dashDirY: 0,
+      isInvincible: false,
+      invincibleTimer: 0,
+      angle: 0,
+      fireRate: 0.17,
+      fireTimer: 0,
+      damage: 24,
+      shotgunCooldown: 1.5,
+      shotgunTimer: 0,
+      shotgunPellets: 7
+    }
+  };
+
+  // Shop Upgrade Definitions
+  const upgrades = [
+    {
+      id: 'dmg',
+      name: '철갑 탄두 강화',
+      desc: '일반 사격 및 산탄의 공격력이 +7 증가합니다.',
+      level: 1,
+      maxLevel: 8,
+      baseCost: 45,
+      costStep: 35,
+      apply: () => { gameState.player.damage += 7; }
+    },
+    {
+      id: 'firerate',
+      name: '노리쇠 개량 (연사)',
+      desc: '일반 사격의 연사 속도가 14% 빨라집니다.',
+      level: 1,
+      maxLevel: 7,
+      baseCost: 50,
+      costStep: 40,
+      apply: () => { gameState.player.fireRate = Math.max(0.06, gameState.player.fireRate * 0.86); }
+    },
+    {
+      id: 'shotgun',
+      name: '산탄총 냉각 장치',
+      desc: '우클릭 산탄 쿨타임 감소 (-0.15초) 및 탄환 +1발.',
+      level: 1,
+      maxLevel: 6,
+      baseCost: 60,
+      costStep: 45,
+      apply: () => {
+        gameState.player.shotgunCooldown = Math.max(0.55, +(gameState.player.shotgunCooldown - 0.15).toFixed(2));
+        gameState.player.shotgunPellets += 1;
+      }
+    },
+    {
+      id: 'maxhp',
+      name: '전술 방탄복',
+      desc: '최대 체력이 +25 증가하고 체력을 40 회복합니다.',
+      level: 1,
+      maxLevel: 8,
+      baseCost: 45,
+      costStep: 30,
+      apply: () => {
+        gameState.player.maxHp += 25;
+        gameState.player.hp = Math.min(gameState.player.maxHp, gameState.player.hp + 40);
+      }
+    },
+    {
+      id: 'stamina',
+      name: '경량 전투화',
+      desc: '이동 속도 +15 및 스태미나 회복 속도가 크게 증가합니다.',
+      level: 1,
+      maxLevel: 6,
+      baseCost: 40,
+      costStep: 30,
+      apply: () => {
+        gameState.player.speed += 15;
+        gameState.player.staminaRegen += 8;
+      }
+    },
+    {
+      id: 'heal',
+      name: '응급 구급상자',
+      desc: '현재 체력을 즉시 50% 회복합니다. (반복 구매 가능)',
+      level: 0,
+      maxLevel: 99,
+      baseCost: 30,
+      costStep: 10,
+      isConsumable: true,
+      apply: () => {
+        gameState.player.hp = Math.min(gameState.player.maxHp, gameState.player.hp + Math.round(gameState.player.maxHp * 0.5));
+      }
+    }
+  ];
+
+  // World Entities
+  let obstacles = [];
+  let bullets = [];
+  let enemies = [];
+  let particles = [];
+  let floatingTexts = [];
+  let groundDetails = [];
+
+  // Input State
+  const keys = {};
+  const mouse = { x: W / 2, y: H / 2, leftDown: false };
+
+  // Context Menu Block for Right Click Shotgun
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  window.addEventListener('keydown', e => {
+    const code = e.code;
+    keys[code] = true;
+    if ((code === 'ShiftLeft' || code === 'ShiftRight') && gameState.currentScene === 'GAME') {
+      tryDash();
+    }
+  });
+
+  window.addEventListener('keyup', e => {
+    keys[e.code] = false;
+  });
+
+  canvas.addEventListener('mousemove', e => {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = (e.clientX - rect.left) * (W / rect.width);
+    mouse.y = (e.clientY - rect.top) * (H / rect.height);
+  });
+
+  canvas.addEventListener('mousedown', e => {
+    if (gameState.currentScene !== 'GAME') return;
+    if (e.button === 0) {
+      mouse.leftDown = true;
+      shootPrimary();
+    } else if (e.button === 2) {
+      shootShotgun();
+    }
+  });
+
+  window.addEventListener('mouseup', e => {
+    if (e.button === 0) mouse.leftDown = false;
+  });
+
+  // Scene Switcher
+  function switchScene(nextScene) {
+    gameState.currentScene = nextScene;
+    sceneTitle.classList.add('hidden');
+    sceneResult.classList.add('hidden');
+    sceneShop.classList.add('hidden');
+    hudLayer.classList.add('hidden');
+
+    if (nextScene === 'TITLE') {
+      sceneTitle.classList.remove('hidden');
+    } else if (nextScene === 'GAME') {
+      hudLayer.classList.remove('hidden');
+      startWave(gameState.wave);
+    } else if (nextScene === 'RESULT') {
+      renderResultScene();
+      sceneResult.classList.remove('hidden');
+    } else if (nextScene === 'SHOP') {
+      renderShopScene();
+      sceneShop.classList.remove('hidden');
+    }
+  }
+
+  // Reset Whole Game
+  function resetGame() {
+    gameState.wave = 1;
+    gameState.gold = 0;
+    gameState.score = 0;
+    gameState.killsInWave = 0;
+    gameState.totalKills = 0;
+    gameState.isGameOver = false;
+
+    const p = gameState.player;
+    p.x = W / 2;
+    p.y = H / 2;
+    p.speed = 230;
+    p.hp = 100;
+    p.maxHp = 100;
+    p.stamina = 100;
+    p.maxStamina = 100;
+    p.staminaRegen = 26;
+    p.isDashing = false;
+    p.isInvincible = false;
+    p.fireRate = 0.17;
+    p.damage = 24;
+    p.shotgunCooldown = 1.5;
+    p.shotgunTimer = 0;
+    p.shotgunPellets = 7;
+
+    upgrades.forEach(u => {
+      u.level = u.isConsumable ? 0 : 1;
+    });
+
+    generateForestMap();
+  }
+
+  // Generate Trees & Rocks (Obstacles)
+  function generateForestMap() {
+    obstacles = [];
+    groundDetails = [];
+
+    for (let i = 0; i < 65; i++) {
+      groundDetails.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: 2 + Math.random() * 4,
+        color: Math.random() > 0.5 ? '#1c3323' : '#233d2b'
+      });
+    }
+
+    const totalObs = 14;
+    let attempts = 0;
+    while (obstacles.length < totalObs && attempts < 400) {
+      attempts++;
+      const isTree = Math.random() > 0.42;
+      const radius = isTree ? (24 + Math.random() * 10) : (20 + Math.random() * 12);
+      const x = 75 + Math.random() * (W - 150);
+      const y = 85 + Math.random() * (H - 170);
+
+      // Keep center clear for player spawn
+      if (Math.hypot(x - W / 2, y - H / 2) < 130) continue;
+
+      // Avoid overlapping obstacles
+      let overlap = false;
+      for (const ob of obstacles) {
+        if (Math.hypot(x - ob.x, y - ob.y) < radius + ob.radius + 42) {
+          overlap = true;
+          break;
+        }
+      }
+      if (!overlap) {
+        obstacles.push({
+          type: isTree ? 'TREE' : 'ROCK',
+          x,
+          y,
+          radius
+        });
+      }
+    }
+  }
+
+  // Start Wave & Spawn Enemies
+  function startWave(waveNum) {
+    bullets = [];
+    enemies = [];
+    particles = [];
+    floatingTexts = [];
+    gameState.killsInWave = 0;
+    gameState.isGameOver = false;
+
+    const p = gameState.player;
+    p.x = W / 2;
+    p.y = H / 2;
+    p.isDashing = false;
+    p.isInvincible = true;
+    p.invincibleTimer = 1.0;
+
+    // Show Banner
+    waveBanner.textContent = `WAVE ${waveNum} 시작!`;
+    waveBanner.style.opacity = '1';
+    setTimeout(() => { waveBanner.style.opacity = '0'; }, 1600);
+
+    // Wave Scaling
+    const enemyCount = 5 + waveNum * 3;
+    for (let i = 0; i < enemyCount; i++) {
+      spawnEnemy(waveNum, i);
+    }
+    updateHUD();
+  }
+
+  function spawnEnemy(waveNum, index) {
+    let x, y;
+    const edge = Math.floor(Math.random() * 4);
+    if (edge === 0) { x = Math.random() * W; y = -25; }
+    else if (edge === 1) { x = W + 25; y = Math.random() * H; }
+    else if (edge === 2) { x = Math.random() * W; y = H + 25; }
+    else { x = -25; y = Math.random() * H; }
+
+    // Enemy archetypes based on wave
+    const roll = Math.random();
+    let type = 'NORMAL';
+    let radius = 15;
+    let speed = 82 + waveNum * 6 + Math.random() * 15;
+    let hp = 42 + (waveNum - 1) * 16;
+    let damage = 12 + Math.floor(waveNum * 2);
+    let goldReward = 10 + waveNum * 2;
+    let scoreReward = 100;
+    let color = '#e53935';
+
+    if (waveNum >= 2 && roll < 0.28) {
+      type = 'RUNNER';
+      radius = 12;
+      speed = 135 + waveNum * 7;
+      hp = 26 + (waveNum - 1) * 10;
+      damage = 10 + waveNum;
+      goldReward = 12 + waveNum * 2;
+      scoreReward = 130;
+      color = '#ff9800';
+    } else if (waveNum >= 3 && roll > 0.78) {
+      type = 'BRUTE';
+      radius = 22;
+      speed = 55 + waveNum * 4;
+      hp = 115 + (waveNum - 1) * 35;
+      damage = 22 + waveNum * 3;
+      goldReward = 22 + waveNum * 3;
+      scoreReward = 250;
+      color = '#8e24aa';
+    }
+
+    enemies.push({
+      type, x, y, radius, speed, hp, maxHp: hp, damage,
+      goldReward, scoreReward, color, hitFlash: 0,
+      spawnDelay: index * 0.22
+    });
+  }
+
+  // Player Actions
+  function tryDash() {
+    const p = gameState.player;
+    if (p.isDashing || p.stamina < p.dashCost) return;
+
+    let dx = 0, dy = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) dy -= 1;
+    if (keys['KeyS'] || keys['ArrowDown']) dy += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
+
+    if (dx === 0 && dy === 0) {
+      dx = Math.cos(p.angle);
+      dy = Math.sin(p.angle);
+    } else {
+      const len = Math.hypot(dx, dy);
+      dx /= len;
+      dy /= len;
+    }
+
+    p.stamina -= p.dashCost;
+    p.isDashing = true;
+    p.dashTimer = p.dashDuration;
+    p.dashDirX = dx;
+    p.dashDirY = dy;
+    p.isInvincible = true;
+    p.invincibleTimer = p.dashDuration + 0.08;
+
+    spawnParticles(p.x, p.y, '#4dd0e1', 10);
+  }
+
+  function shootPrimary() {
+    const p = gameState.player;
+    if (p.fireTimer > 0) return;
+    p.fireTimer = p.fireRate;
+
+    const muzzleX = p.x + Math.cos(p.angle) * (p.radius + 8);
+    const muzzleY = p.y + Math.sin(p.angle) * (p.radius + 8);
+
+    bullets.push({
+      x: muzzleX,
+      y: muzzleY,
+      vx: Math.cos(p.angle) * 680,
+      vy: Math.sin(p.angle) * 680,
+      radius: 4.5,
+      damage: p.damage,
+      life: 1.3,
+      color: '#fff59d'
+    });
+  }
+
+  function shootShotgun() {
+    const p = gameState.player;
+    if (p.shotgunTimer > 0) return;
+    p.shotgunTimer = p.shotgunCooldown;
+
+    const count = p.shotgunPellets;
+    const spread = 0.48; // radians
+    const startAngle = p.angle - spread / 2;
+    const step = spread / (count - 1);
+
+    for (let i = 0; i < count; i++) {
+      const a = startAngle + step * i + (Math.random() - 0.5) * 0.04;
+      const spd = 560 + Math.random() * 80;
+      bullets.push({
+        x: p.x + Math.cos(a) * (p.radius + 6),
+        y: p.y + Math.sin(a) * (p.radius + 6),
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        radius: 4,
+        damage: Math.round(p.damage * 0.72),
+        life: 0.45,
+        color: '#ffab40'
+      });
+    }
+    spawnParticles(
+      p.x + Math.cos(p.angle) * 18,
+      p.y + Math.sin(p.angle) * 18,
+      '#ffab40',
+      8
+    );
+  }
+
+  // Circle vs Circle Collision Resolution
+  function resolveObstacleCollision(entity) {
+    // Arena boundaries
+    entity.x = Math.max(entity.radius, Math.min(W - entity.radius, entity.x));
+    entity.y = Math.max(entity.radius, Math.min(H - entity.radius, entity.y));
+
+    for (const ob of obstacles) {
+      const dx = entity.x - ob.x;
+      const dy = entity.y - ob.y;
+      const dist = Math.hypot(dx, dy);
+      const minDist = entity.radius + ob.radius;
+      if (dist < minDist && dist > 0.001) {
+        const overlap = minDist - dist;
+        entity.x += (dx / dist) * overlap;
+        entity.y += (dy / dist) * overlap;
+      }
+    }
+  }
+
+  // Visual Effects
+  function spawnParticles(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 140;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        radius: 2 + Math.random() * 3,
+        color,
+        life: 0.25 + Math.random() * 0.25,
+        maxLife: 0.5
+      });
+    }
+  }
+
+  function addFloatingText(x, y, text, color) {
+    floatingTexts.push({ x, y, text, color, life: 0.75 });
+  }
+
+  // Main Update Loop
+  function update(dt) {
+    if (gameState.currentScene !== 'GAME') return;
+
+    const p = gameState.player;
+    p.angle = Math.atan2(mouse.y - p.y, mouse.x - p.x);
+
+    // Cooldowns & Regen
+    if (p.fireTimer > 0) p.fireTimer -= dt;
+    if (p.shotgunTimer > 0) p.shotgunTimer = Math.max(0, p.shotgunTimer - dt);
+    if (p.invincibleTimer > 0) {
+      p.invincibleTimer -= dt;
+      if (p.invincibleTimer <= 0) p.isInvincible = false;
+    }
+    if (!p.isDashing && p.stamina < p.maxStamina) {
+      p.stamina = Math.min(p.maxStamina, p.stamina + p.staminaRegen * dt);
+    }
+
+    // Continuous Primary Fire on Hold
+    if (mouse.leftDown) {
+      shootPrimary();
+    }
+
+    // Player Movement
+    if (p.isDashing) {
+      p.dashTimer -= dt;
+      p.x += p.dashDirX * (p.speed * 2.8) * dt;
+      p.y += p.dashDirY * (p.speed * 2.8) * dt;
+      if (p.dashTimer <= 0) p.isDashing = false;
+    } else {
+      let mx = 0, my = 0;
+      if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
+      if (keys['KeyS'] || keys['ArrowDown']) my += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+
+      if (mx !== 0 || my !== 0) {
+        const len = Math.hypot(mx, my);
+        p.x += (mx / len) * p.speed * dt;
+        p.y += (my / len) * p.speed * dt;
+      }
+    }
+    resolveObstacleCollision(p);
+
+    // Update Bullets
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.life -= dt;
+
+      if (b.life <= 0 || b.x < 0 || b.x > W || b.y < 0 || b.y > H) {
+        bullets.splice(i, 1);
+        continue;
+      }
+
+      // Bullet vs Obstacles (Cover blocks projectiles)
+      let hitWall = false;
+      for (const ob of obstacles) {
+        if (Math.hypot(b.x - ob.x, b.y - ob.y) < b.radius + ob.radius) {
+          spawnParticles(b.x, b.y, ob.type === 'TREE' ? '#66bb6a' : '#bdbdbd', 4);
+          hitWall = true;
+          break;
+        }
+      }
+      if (hitWall) {
+        bullets.splice(i, 1);
+        continue;
+      }
+
+      // Bullet vs Enemies
+      for (let j = enemies.length - 1; j >= 0; j--) {
+        const en = enemies[j];
+        if (en.spawnDelay > 0) continue;
+        if (Math.hypot(b.x - en.x, b.y - en.y) < b.radius + en.radius) {
+          en.hp -= b.damage;
+          en.hitFlash = 0.08;
+          spawnParticles(b.x, b.y, '#ef5350', 5);
+          addFloatingText(en.x, en.y - en.radius, `-${b.damage}`, '#fff');
+          bullets.splice(i, 1);
+
+          if (en.hp <= 0) {
+            gameState.killsInWave++;
+            gameState.totalKills++;
+            gameState.gold += en.goldReward;
+            gameState.score += en.scoreReward;
+            spawnParticles(en.x, en.y, en.color, 14);
+            addFloatingText(en.x, en.y - 10, `+${en.goldReward}G`, '#ffd54f');
+            enemies.splice(j, 1);
+          }
+          break;
+        }
+      }
+    }
+
+    // Update Enemies
+    for (let i = 0; i < enemies.length; i++) {
+      const en = enemies[i];
+      if (en.spawnDelay > 0) {
+        en.spawnDelay -= dt;
+        continue;
+      }
+      if (en.hitFlash > 0) en.hitFlash -= dt;
+
+      const angleToPlayer = Math.atan2(p.y - en.y, p.x - en.x);
+      en.x += Math.cos(angleToPlayer) * en.speed * dt;
+      en.y += Math.sin(angleToPlayer) * en.speed * dt;
+
+      // Enemy separation
+      for (let j = i + 1; j < enemies.length; j++) {
+        const other = enemies[j];
+        if (other.spawnDelay > 0) continue;
+        const dx = en.x - other.x;
+        const dy = en.y - other.y;
+        const d = Math.hypot(dx, dy);
+        const minD = en.radius + other.radius;
+        if (d < minD && d > 0.001) {
+          const push = (minD - d) * 0.5;
+          en.x += (dx / d) * push;
+          en.y += (dy / d) * push;
+          other.x -= (dx / d) * push;
+          other.y -= (dy / d) * push;
+        }
+      }
+
+      // Keep enemy inside arena after entering
+      if (en.x > en.radius && en.x < W - en.radius && en.y > en.radius && en.y < H - en.radius) {
+        resolveObstacleCollision(en);
+      } else {
+        for (const ob of obstacles) {
+          const dx = en.x - ob.x;
+          const dy = en.y - ob.y;
+          const dist = Math.hypot(dx, dy);
+          const minDist = en.radius + ob.radius;
+          if (dist < minDist && dist > 0.001) {
+            const overlap = minDist - dist;
+            en.x += (dx / dist) * overlap;
+            en.y += (dy / dist) * overlap;
+          }
+        }
+      }
+
+      // Enemy vs Player Damage
+      const distPlayer = Math.hypot(p.x - en.x, p.y - en.y);
+      if (distPlayer < p.radius + en.radius) {
+        if (!p.isInvincible) {
+          p.hp = Math.max(0, p.hp - en.damage);
+          p.isInvincible = true;
+          p.invincibleTimer = 0.65;
+          spawnParticles(p.x, p.y, '#ff1744', 12);
+          addFloatingText(p.x, p.y - 22, `-${en.damage} HP`, '#ff5252');
+
+          if (p.hp <= 0) {
+            gameState.isGameOver = true;
+            switchScene('RESULT');
+            return;
+          }
+        }
+      }
+    }
+
+    // Update Particles & Floating Texts
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 28 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+
+    updateHUD();
+
+    // Check Wave Clear
+    if (enemies.length === 0 && !gameState.isGameOver) {
+      const clearBonus = 30 + gameState.wave * 15;
+      gameState.gold += clearBonus;
+      gameState.score += clearBonus * 10;
+      gameState.lastBonus = clearBonus;
+      switchScene('RESULT');
+    }
+  }
+
+  // Update HUD Elements
+  function updateHUD() {
+    const p = gameState.player;
+    document.getElementById('hud-hp-text').textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
+    document.getElementById('hud-hp-fill').style.width = `${(p.hp / p.maxHp) * 100}%`;
+
+    const stamPct = Math.round((p.stamina / p.maxStamina) * 100);
+    document.getElementById('hud-stamina-text').textContent = `${stamPct}%`;
+    document.getElementById('hud-stamina-fill').style.width = `${stamPct}%`;
+
+    document.getElementById('hud-wave-text').textContent = `WAVE ${gameState.wave}`;
+    document.getElementById('hud-enemy-text').textContent = `남은 적: ${enemies.length}`;
+    document.getElementById('hud-gold-text').textContent = `${gameState.gold} G`;
+    document.getElementById('hud-score-text').textContent = `${gameState.score}`;
+
+    const badge = document.getElementById('hud-shotgun-badge');
+    if (p.shotgunTimer <= 0) {
+      badge.textContent = '우클릭 산탄: 준비 완료';
+      badge.classList.remove('cooldown');
+    } else {
+      badge.textContent = `우클릭 산탄: ${p.shotgunTimer.toFixed(1)}초`;
+      badge.classList.add('cooldown');
+    }
+  }
+
+  // Render Scene 3: Result
+  function renderResultScene() {
+    const badge = document.getElementById('result-badge');
+    const title = document.getElementById('result-title');
+    const btnShop = document.getElementById('btn-to-shop');
+
+    if (gameState.isGameOver) {
+      badge.textContent = 'MISSION FAILED';
+      badge.style.color = '#ef5350';
+      title.textContent = `WAVE ${gameState.wave}에서 전사했습니다`;
+      btnShop.classList.add('hidden');
+      document.getElementById('res-bonus').textContent = '+0 G';
+    } else {
+      badge.textContent = 'WAVE CLEAR';
+      badge.style.color = '#81c784';
+      title.textContent = `WAVE ${gameState.wave} 클리어!`;
+      btnShop.classList.remove('hidden');
+      document.getElementById('res-bonus').textContent = `+${gameState.lastBonus} G`;
+    }
+
+    document.getElementById('res-wave').textContent = `WAVE ${gameState.wave}`;
+    document.getElementById('res-kills').textContent = `${gameState.killsInWave} 마리 (누적 ${gameState.totalKills})`;
+    document.getElementById('res-gold').textContent = `${gameState.gold} G`;
+    document.getElementById('res-score').textContent = `${gameState.score}`;
+  }
+
+  // Render Scene 4: Shop
+  function renderShopScene() {
+    const nextWave = gameState.wave + 1;
+    document.getElementById('shop-next-wave').textContent = `WAVE ${nextWave}`;
+    document.getElementById('shop-gold').textContent = `${gameState.gold} G`;
+
+    const grid = document.getElementById('shop-grid');
+    grid.innerHTML = '';
+
+    upgrades.forEach(item => {
+      const cost = item.baseCost + (item.isConsumable ? item.level * item.costStep : (item.level - 1) * item.costStep);
+      const isMax = !item.isConsumable && item.level >= item.maxLevel;
+      const canAfford = gameState.gold >= cost && !isMax;
+
+      const card = document.createElement('div');
+      card.className = 'shop-card';
+      card.innerHTML = `
+        <div>
+          <div class="shop-card-top">
+            <span class="shop-card-title">${item.name}</span>
+            <span class="shop-lv">${item.isConsumable ? '소모품' : `Lv.${item.level}/${item.maxLevel}`}</span>
+          </div>
+          <p class="shop-card-desc">${item.desc}</p>
+        </div>
+        <button class="shop-buy-btn" ${canAfford ? '' : 'disabled'}>
+          ${isMax ? '최대 강화 완료' : `구매 (${cost} G)`}
+        </button>
+      `;
+
+      const btn = card.querySelector('button');
+      btn.addEventListener('click', () => {
+        if (gameState.gold >= cost && !isMax) {
+          gameState.gold -= cost;
+          item.level += 1;
+          item.apply();
+          renderShopScene();
+        }
+      });
+
+      grid.appendChild(card);
+    });
+  }
+
+  // Render 2D Canvas
+  function render() {
+    // Forest Ground
+    ctx.fillStyle = '#172b1e';
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle Grid Lines
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 64) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 64) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    // Ground Grass Tufts
+    for (const gd of groundDetails) {
+      ctx.fillStyle = gd.color;
+      ctx.beginPath();
+      ctx.arc(gd.x, gd.y, gd.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Bullets
+    for (const b of bullets) {
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Enemies
+    for (const en of enemies) {
+      if (en.spawnDelay > 0) continue;
+
+      // Shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.arc(en.x + 3, en.y + 4, en.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Body
+      ctx.fillStyle = en.hitFlash > 0 ? '#ffffff' : en.color;
+      ctx.beginPath();
+      ctx.arc(en.x, en.y, en.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#1b0000';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Enemy HP Bar
+      if (en.hp < en.maxHp) {
+        const bw = en.radius * 2.2;
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(en.x - bw / 2, en.y - en.radius - 10, bw, 4);
+        ctx.fillStyle = '#ff5252';
+        ctx.fillRect(en.x - bw / 2, en.y - en.radius - 10, bw * (en.hp / en.maxHp), 4);
+      }
+    }
+
+    // Player
+    const p = gameState.player;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+
+    // Invincibility / Dash Aura
+    if (p.isInvincible) {
+      ctx.strokeStyle = p.isDashing ? '#4dd0e1' : 'rgba(255,255,255,0.6)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius + 6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.rotate(p.angle);
+
+    // Gun Barrel
+    ctx.fillStyle = '#37474f';
+    ctx.fillRect(4, -4, p.radius + 10, 8);
+
+    // Player Body
+    ctx.fillStyle = p.isDashing ? '#80deea' : '#4caf50';
+    ctx.beginPath();
+    ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#e8f5e9';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Obstacles (Trees & Rocks)
+    for (const ob of obstacles) {
+      // Shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.beginPath();
+      ctx.arc(ob.x + 5, ob.y + 6, ob.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (ob.type === 'TREE') {
+        // Outer Foliage
+        ctx.fillStyle = '#2e7d32';
+        ctx.beginPath();
+        ctx.arc(ob.x, ob.y, ob.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Inner Foliage Highlight
+        ctx.fillStyle = '#43a047';
+        ctx.beginPath();
+        ctx.arc(ob.x - ob.radius * 0.2, ob.y - ob.radius * 0.2, ob.radius * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#1b5e20';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ob.x, ob.y, ob.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // Rock Base
+        ctx.fillStyle = '#607d8b';
+        ctx.beginPath();
+        ctx.arc(ob.x, ob.y, ob.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rock Highlight
+        ctx.fillStyle = '#90a4ae';
+        ctx.beginPath();
+        ctx.arc(ob.x - ob.radius * 0.25, ob.y - ob.radius * 0.25, ob.radius * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#37474f';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ob.x, ob.y, ob.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Particles
+    for (const pt of particles) {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Floating Damage / Gold Text
+    ctx.font = 'bold 14px Malgun Gothic, sans-serif';
+    ctx.textAlign = 'center';
+    for (const ft of floatingTexts) {
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+  }
+
+  // Main Animation Loop
+  let lastTime = performance.now();
+  function gameLoop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    update(dt);
+    render();
+    requestAnimationFrame(gameLoop);
+  }
+
+  // Button Events
+  document.getElementById('btn-start-game').addEventListener('click', () => {
+    resetGame();
+    switchScene('GAME');
+  });
+
+  document.getElementById('btn-to-shop').addEventListener('click', () => {
+    switchScene('SHOP');
+  });
+
+  document.getElementById('btn-to-title').addEventListener('click', () => {
+    switchScene('TITLE');
+  });
+
+  document.getElementById('btn-next-wave').addEventListener('click', () => {
+    gameState.wave += 1;
+    switchScene('GAME');
+  });
+
+  // Initial Map Background Preview on Title Screen
+  generateForestMap();
+  requestAnimationFrame(gameLoop);
+})();
+</script>
+</body>
+</html>

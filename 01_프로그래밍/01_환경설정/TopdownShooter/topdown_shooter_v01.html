@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>2D 탑다운 슈팅 게임</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background-color: #181c20;
+    color: #f1f5f9;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #game-wrapper {
+    position: relative;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+    border: 3px solid #334155;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    background-color: #3d6b35;
+    cursor: crosshair;
+  }
+  #ui-hud {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  .hud-panel {
+    background: rgba(15, 23, 42, 0.8);
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(4px);
+  }
+  .bar-wrap {
+    width: 180px;
+    height: 12px;
+    background: #1e293b;
+    border-radius: 6px;
+    overflow: hidden;
+    margin-top: 4px;
+    margin-bottom: 8px;
+  }
+  .bar-fill { height: 100%; transition: width 0.1s ease-out; }
+  #hp-bar { background: #ef4444; width: 100%; }
+  #stamina-bar { background: #38bdf8; width: 100%; }
+  .hud-label { font-size: 12px; font-weight: 700; color: #cbd5e1; display: flex; justify-content: space-between; }
+  .score-box { text-align: right; font-size: 16px; font-weight: 800; line-height: 1.5; }
+  .highlight { color: #facc15; }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.85);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+  }
+  #overlay h1 { font-size: 36px; margin-bottom: 12px; color: #f8fafc; }
+  #overlay p { font-size: 15px; color: #cbd5e1; margin-bottom: 24px; line-height: 1.6; }
+  .controls-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px 24px;
+    background: rgba(30, 41, 59, 0.9);
+    padding: 16px 24px;
+    border-radius: 8px;
+    margin-bottom: 24px;
+    text-align: left;
+    font-size: 14px;
+  }
+  .key {
+    display: inline-block;
+    background: #475569;
+    color: #fff;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 700;
+    font-size: 12px;
+    margin-right: 6px;
+  }
+  button {
+    background: #22c55e;
+    color: #052e16;
+    border: none;
+    padding: 14px 36px;
+    font-size: 18px;
+    font-weight: 800;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: transform 0.1s, background 0.15s;
+  }
+  button:hover { background: #4ade80; transform: scale(1.04); }
+  button:active { transform: scale(0.98); }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <canvas id="gameCanvas" width="1024" height="680"></canvas>
+
+  <div id="ui-hud">
+    <div class="hud-panel">
+      <div class="hud-label"><span>체력 (HP)</span><span id="hp-text">100 / 100</span></div>
+      <div class="bar-wrap"><div id="hp-bar" class="bar-fill"></div></div>
+      <div class="hud-label"><span>스태미나 (Shift 대시)</span><span id="stamina-text">100%</span></div>
+      <div class="bar-wrap" style="margin-bottom:0;"><div id="stamina-bar" class="bar-fill"></div></div>
+    </div>
+
+    <div class="hud-panel score-box">
+      <div>WAVE <span id="wave-text" class="highlight">1</span></div>
+      <div>SCORE <span id="score-text" class="highlight">0</span></div>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <h1 id="overlay-title">FOREST SURVIVOR 2D</h1>
+    <p id="overlay-desc">나무와 바위를 엄폐물 삼아 몰려오는 적들을 처치하세요!</p>
+    <div class="controls-grid">
+      <div><span class="key">W A S D</span> 이동</div>
+      <div><span class="key">Shift</span> 빠른 대시 (무적 판정)</div>
+      <div><span class="key">좌클릭</span> 일반 사격 (단발/연사)</div>
+      <div><span class="key">우클릭</span> 산탄 발사 (쿨타임 1.5초)</div>
+    </div>
+    <button id="start-btn">게임 시작</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const overlay = document.getElementById('overlay');
+const overlayTitle = document.getElementById('overlay-title');
+const overlayDesc = document.getElementById('overlay-desc');
+const startBtn = document.getElementById('start-btn');
+
+const hpBar = document.getElementById('hp-bar');
+const hpText = document.getElementById('hp-text');
+const staminaBar = document.getElementById('stamina-bar');
+const staminaText = document.getElementById('stamina-text');
+const waveText = document.getElementById('wave-text');
+const scoreText = document.getElementById('score-text');
+
+// 게임 상태 및 입력 데이터 (Input)
+const input = {
+  keys: {},
+  mouseX: canvas.width / 2,
+  mouseY: canvas.height / 2,
+  leftDown: false,
+  rightTriggered: false
+};
+
+let gameState = 'MENU'; // MENU, PLAYING, GAMEOVER
+let lastTime = 0;
+let score = 0;
+let wave = 1;
+let enemiesToSpawn = 0;
+let spawnTimer = 0;
+let screenShake = 0;
+
+// 엔티티 목록
+let player;
+let obstacles = [];
+let bullets = [];
+let enemies = [];
+let particles = [];
+let grassPatches = [];
+
+// 이벤트 리스너 등록 (Input)
+window.addEventListener('keydown', (e) => {
+  input.keys[e.code] = true;
+});
+window.addEventListener('keyup', (e) => {
+  input.keys[e.code] = false;
+});
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  input.mouseX = e.clientX - rect.left;
+  input.mouseY = e.clientY - rect.top;
+});
+canvas.addEventListener('mousedown', (e) => {
+  if (gameState !== 'PLAYING') return;
+  if (e.button === 0) input.leftDown = true;
+  if (e.button === 2) input.rightTriggered = true;
+});
+window.addEventListener('mouseup', (e) => {
+  if (e.button === 0) input.leftDown = false;
+});
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// 유틸리티 함수
+function dist(x1, y1, x2, y2) {
+  return Math.hypot(x2 - x1, y2 - y1);
+}
+
+function resolveCircleCollision(entity, obs) {
+  const dx = entity.x - obs.x;
+  const dy = entity.y - obs.y;
+  const distance = Math.hypot(dx, dy);
+  const minDist = entity.radius + obs.radius;
+  if (distance < minDist && distance > 0) {
+    const overlap = minDist - distance;
+    entity.x += (dx / distance) * overlap;
+    entity.y += (dy / distance) * overlap;
+  }
+}
+
+function spawnParticles(x, y, color, count, speed = 150) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const spd = (0.3 + Math.random() * 0.7) * speed;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * spd,
+      vy: Math.sin(angle) * spd,
+      life: 0.25 + Math.random() * 0.25,
+      maxLife: 0.5,
+      size: 2 + Math.random() * 3,
+      color
+    });
+  }
+}
+
+// 맵 및 환경 오브젝트(나무, 바위) 생성
+function generateMap() {
+  obstacles = [];
+  grassPatches = [];
+
+  for (let i = 0; i < 65; i++) {
+    grassPatches.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      size: 8 + Math.random() * 14
+    });
+  }
+
+  const totalObstacles = 16;
+  for (let i = 0; i < totalObstacles; i++) {
+    const isTree = i % 2 === 0;
+    const radius = isTree ? 26 + Math.random() * 10 : 22 + Math.random() * 12;
+    let x, y, valid;
+    let attempts = 0;
+
+    do {
+      valid = true;
+      x = 80 + Math.random() * (canvas.width - 160);
+      y = 80 + Math.random() * (canvas.height - 160);
+
+      // 플레이어 시작 지점(중앙) 보호
+      if (dist(x, y, canvas.width / 2, canvas.height / 2) < 150) {
+        valid = false;
+      }
+      // 다른 오브젝트와 겹침 방지
+      for (const obs of obstacles) {
+        if (dist(x, y, obs.x, obs.y) < radius + obs.radius + 45) {
+          valid = false;
+          break;
+        }
+      }
+      attempts++;
+    } while (!valid && attempts < 100);
+
+    if (valid) {
+      obstacles.push({
+        type: isTree ? 'TREE' : 'ROCK',
+        x, y, radius,
+        crownRadius: radius * 1.65
+      });
+    }
+  }
+}
+
+// 게임 초기화
+function initGame() {
+  score = 0;
+  wave = 1;
+  bullets = [];
+  enemies = [];
+  particles = [];
+
+  player = {
+    x: canvas.width / 2,
+    y: canvas.height / 2,
+    radius: 16,
+    speed: 230,
+    angle: 0,
+    hp: 100,
+    maxHp: 100,
+    stamina: 100,
+    maxStamina: 100,
+    fireCooldown: 0,
+    altFireCooldown: 0,
+    dashTimer: 0,
+    dashDirX: 0,
+    dashDirY: 0,
+    invulnTimer: 0
+  };
+
+  generateMap();
+  startWave(wave);
+  updateHUD();
+}
+
+function startWave(w) {
+  enemiesToSpawn = 5 + w * 3;
+  spawnTimer = 0.5;
+}
+
+function spawnEnemy() {
+  let x, y;
+  const edge = Math.floor(Math.random() * 4);
+  if (edge === 0) { x = Math.random() * canvas.width; y = -25; }
+  else if (edge === 1) { x = canvas.width + 25; y = Math.random() * canvas.height; }
+  else if (edge === 2) { x = Math.random() * canvas.width; y = canvas.height + 25; }
+  else { x = -25; y = Math.random() * canvas.height; }
+
+  const isFast = wave >= 2 && Math.random() < 0.3;
+  const isTank = wave >= 3 && !isFast && Math.random() < 0.25;
+
+  enemies.push({
+    x, y,
+    radius: isTank ? 22 : (isFast ? 13 : 16),
+    speed: isTank ? 75 : (isFast ? 175 : 115 + wave * 4),
+    hp: isTank ? 90 + wave * 15 : (isFast ? 25 : 40 + wave * 5),
+    maxHp: isTank ? 90 + wave * 15 : (isFast ? 25 : 40 + wave * 5),
+    color: isTank ? '#7c2d12' : (isFast ? '#ea580c' : '#dc2626'),
+    hitFlash: 0
+  });
+}
+
+function shootBullet(x, y, angle, speed, damage, color = '#fef08a') {
+  bullets.push({
+    x, y,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    radius: 4,
+    damage,
+    life: 1.5,
+    color
+  });
+}
+
+// ==========================================
+// 2. UPDATE (갱신 / 반복 로직)
+// ==========================================
+function update(dt) {
+  if (gameState !== 'PLAYING') return;
+
+  if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 25);
+
+  // 플레이어 조준 각도
+  player.angle = Math.atan2(input.mouseY - player.y, input.mouseX - player.x);
+
+  // 쿨타임 감소
+  player.fireCooldown = Math.max(0, player.fireCooldown - dt);
+  player.altFireCooldown = Math.max(0, player.altFireCooldown - dt);
+  player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+
+  // 이동 방향 벡터 계산 (WASD)
+  let moveX = 0;
+  let moveY = 0;
+  if (input.keys['KeyW']) moveY -= 1;
+  if (input.keys['KeyS']) moveY += 1;
+  if (input.keys['KeyA']) moveX -= 1;
+  if (input.keys['KeyD']) moveX += 1;
+
+  if (moveX !== 0 || moveY !== 0) {
+    const len = Math.hypot(moveX, moveY);
+    moveX /= len;
+    moveY /= len;
+  }
+
+  // Shift 대시 입력 처리
+  if ((input.keys['ShiftLeft'] || input.keys['ShiftRight']) && player.dashTimer <= 0 && player.stamina >= 35 && (moveX !== 0 || moveY !== 0)) {
+    player.dashTimer = 0.16;
+    player.invulnTimer = 0.22;
+    player.stamina -= 35;
+    player.dashDirX = moveX;
+    player.dashDirY = moveY;
+    spawnParticles(player.x, player.y, '#bae6fd', 10, 120);
+  }
+
+  // 플레이어 위치 갱신
+  if (player.dashTimer > 0) {
+    player.dashTimer -= dt;
+    player.x += player.dashDirX * (player.speed * 2.7) * dt;
+    player.y += player.dashDirY * (player.speed * 2.7) * dt;
+  } else {
+    player.x += moveX * player.speed * dt;
+    player.y += moveY * player.speed * dt;
+    player.stamina = Math.min(player.maxStamina, player.stamina + 22 * dt);
+  }
+
+  // 화면 경계 제한
+  player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
+  player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y));
+
+  // 플레이어 <-> 나무/바위 충돌 처리
+  for (const obs of obstacles) {
+    resolveCircleCollision(player, obs);
+  }
+
+  // 마우스 좌클릭: 일반 연사
+  if (input.leftDown && player.fireCooldown <= 0) {
+    const muzzleX = player.x + Math.cos(player.angle) * 22;
+    const muzzleY = player.y + Math.sin(player.angle) * 22;
+    const spread = (Math.random() - 0.5) * 0.06;
+    shootBullet(muzzleX, muzzleY, player.angle + spread, 760, 20);
+    player.fireCooldown = 0.14;
+    screenShake = Math.max(screenShake, 2);
+  }
+
+  // 마우스 우클릭: 산탄 발사 (특수 공격)
+  if (input.rightTriggered) {
+    input.rightTriggered = false;
+    if (player.altFireCooldown <= 0) {
+      const muzzleX = player.x + Math.cos(player.angle) * 22;
+      const muzzleY = player.y + Math.sin(player.angle) * 22;
+      for (let i = -2; i <= 2; i++) {
+        shootBullet(muzzleX, muzzleY, player.angle + i * 0.11, 680, 16, '#fb923c');
+      }
+      player.altFireCooldown = 1.5;
+      screenShake = 6;
+      spawnParticles(muzzleX, muzzleY, '#fdba74', 8, 140);
+    }
+  }
+
+  // 총알 갱신
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.life -= dt;
+
+    let destroy = b.life <= 0 || b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height;
+
+    // 나무/바위 충돌 시 총알 소멸
+    if (!destroy) {
+      for (const obs of obstacles) {
+        if (dist(b.x, b.y, obs.x, obs.y) < b.radius + obs.radius) {
+          destroy = true;
+          spawnParticles(b.x, b.y, obs.type === 'ROCK' ? '#94a3b8' : '#a16207', 5, 90);
+          break;
+        }
+      }
+    }
+
+    // 적 피격 판정
+    if (!destroy) {
+      for (let j = enemies.length - 1; j >= 0; j--) {
+        const e = enemies[j];
+        if (dist(b.x, b.y, e.x, e.y) < b.radius + e.radius) {
+          e.hp -= b.damage;
+          e.hitFlash = 0.1;
+          destroy = true;
+          spawnParticles(b.x, b.y, '#fca5a5', 6, 110);
+
+          if (e.hp <= 0) {
+            spawnParticles(e.x, e.y, e.color, 16, 180);
+            score += 100;
+            enemies.splice(j, 1);
+          }
+          break;
+        }
+      }
+    }
+
+    if (destroy) bullets.splice(i, 1);
+  }
+
+  // 웨이브 및 적 스폰 관리
+  if (enemiesToSpawn > 0) {
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnEnemy();
+      enemiesToSpawn--;
+      spawnTimer = Math.max(0.35, 1.3 - wave * 0.08);
+    }
+  } else if (enemies.length === 0) {
+    wave++;
+    player.hp = Math.min(player.maxHp, player.hp + 20); // 웨이브 클리어 회복
+    startWave(wave);
+  }
+
+  // 적 이동 및 충돌 갱신
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    e.hitFlash = Math.max(0, e.hitFlash - dt);
+
+    const angleToPlayer = Math.atan2(player.y - e.y, player.x - e.x);
+    e.x += Math.cos(angleToPlayer) * e.speed * dt;
+    e.y += Math.sin(angleToPlayer) * e.speed * dt;
+
+    // 적끼리 겹침 방지
+    for (let j = i + 1; j < enemies.length; j++) {
+      resolveCircleCollision(e, enemies[j]);
+    }
+
+    // 적 <-> 나무/바위 충돌 처리
+    for (const obs of obstacles) {
+      resolveCircleCollision(e, obs);
+    }
+
+    // 적 <-> 플레이어 충돌 데미지
+    if (dist(e.x, e.y, player.x, player.y) < e.radius + player.radius) {
+      if (player.invulnTimer <= 0) {
+        player.hp -= 15;
+        player.invulnTimer = 0.65;
+        screenShake = 8;
+        spawnParticles(player.x, player.y, '#ef4444', 12, 160);
+
+        if (player.hp <= 0) {
+          player.hp = 0;
+          endGame();
+        }
+      }
+    }
+  }
+
+  // 파티클 갱신
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  updateHUD();
+}
+
+function updateHUD() {
+  hpBar.style.width = `${(player.hp / player.maxHp) * 100}%`;
+  hpText.textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
+  staminaBar.style.width = `${(player.stamina / player.maxStamina) * 100}%`;
+  staminaText.textContent = `${Math.floor(player.stamina)}%`;
+  waveText.textContent = wave;
+  scoreText.textContent = score;
+}
+
+function endGame() {
+  gameState = 'GAMEOVER';
+  overlayTitle.textContent = 'GAME OVER';
+  overlayDesc.innerHTML = `최종 도달 웨이브: <strong style="color:#facc15">WAVE ${wave}</strong><br>최종 점수: <strong style="color:#facc15">${score}점</strong>`;
+  startBtn.textContent = '다시 플레이';
+  overlay.style.display = 'flex';
+}
+
+// ==========================================
+// 3. RENDER (2D 그림 그리기)
+// ==========================================
+function render() {
+  ctx.save();
+
+  // 화면 흔들림 효과
+  if (screenShake > 0) {
+    const sx = (Math.random() - 0.5) * screenShake;
+    const sy = (Math.random() - 0.5) * screenShake;
+    ctx.translate(sx, sy);
+  }
+
+  // 1. 배경 (잔디 필드)
+  ctx.fillStyle = '#3d6b35';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 잔디 디테일 패턴
+  ctx.fillStyle = '#345c2d';
+  for (const g of grassPatches) {
+    ctx.beginPath();
+    ctx.arc(g.x, g.y, g.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2. 바위 & 나무 밑동 렌더링
+  for (const obs of obstacles) {
+    // 그림자
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    ctx.beginPath();
+    ctx.arc(obs.x + 5, obs.y + 6, obs.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (obs.type === 'ROCK') {
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath();
+      ctx.arc(obs.x, obs.y, obs.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 바위 하이라이트
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(obs.x - obs.radius * 0.25, obs.y - obs.radius * 0.25, obs.radius * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(obs.x, obs.y, obs.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (obs.type === 'TREE') {
+      // 나무 기둥(충돌 영역)
+      ctx.fillStyle = '#5c3a21';
+      ctx.beginPath();
+      ctx.arc(obs.x, obs.y, obs.radius * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 3. 총알 렌더링
+  for (const b of bullets) {
+    ctx.fillStyle = b.color;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 4. 적 렌더링
+  for (const e of enemies) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    ctx.beginPath();
+    ctx.arc(e.x + 3, e.y + 4, e.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : e.color;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#450a0a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 적 체력바 (피해를 입었을 때만 표시)
+    if (e.hp < e.maxHp) {
+      const bw = e.radius * 2;
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(e.x - e.radius, e.y - e.radius - 10, bw, 4);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(e.x - e.radius, e.y - e.radius - 10, bw * (e.hp / e.maxHp), 4);
+    }
+  }
+
+  // 5. 플레이어 렌더링
+  if (player) {
+    ctx.save();
+    ctx.translate(player.x, player.y);
+
+    // 피격 무적 깜빡임
+    if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 20) % 2 === 0) {
+      ctx.globalAlpha = 0.5;
+    }
+
+    // 그림자
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.beginPath();
+    ctx.arc(3, 4, player.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(player.angle);
+
+    // 총기 렌더링
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(6, -4, 20, 8);
+
+    // 플레이어 몸체
+    ctx.fillStyle = player.dashTimer > 0 ? '#38bdf8' : '#2563eb';
+    ctx.beginPath();
+    ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#dbeafe';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.restore();
+
+    // 우클릭 산탄 쿨타임 인디케이터 (플레이어 발밑)
+    if (player.altFireCooldown > 0) {
+      const ratio = 1 - player.altFireCooldown / 1.5;
+      ctx.strokeStyle = '#fb923c';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.radius + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+    }
+  }
+
+  // 6. 나무 잎사귀(수관) 상단 레이어 렌더링 (입체감 연출)
+  for (const obs of obstacles) {
+    if (obs.type === 'TREE') {
+      ctx.fillStyle = 'rgba(20, 83, 45, 0.85)';
+      ctx.beginPath();
+      ctx.arc(obs.x, obs.y, obs.crownRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(34, 197, 94, 0.35)';
+      ctx.beginPath();
+      ctx.arc(obs.x - obs.crownRadius * 0.2, obs.y - obs.crownRadius * 0.2, obs.crownRadius * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 7. 파티클 렌더링
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+}
+
+// 메인 게임 루프 (Input -> Update -> Render)
+function gameLoop(timestamp) {
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.1);
+  lastTime = timestamp;
+
+  update(dt);
+  render();
+
+  requestAnimationFrame(gameLoop);
+}
+
+startBtn.addEventListener('click', () => {
+  overlay.style.display = 'none';
+  initGame();
+  gameState = 'PLAYING';
+  lastTime = performance.now();
+});
+
+// 초기 배경 화면 렌더링
+generateMap();
+render();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>

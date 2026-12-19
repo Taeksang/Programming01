@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>항만공학 시뮬레이터: 스마트 컨테이너 터미널 운영 (STS · YT · Yard)</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
+        body { background-color: #0b132b; color: #ffffff; display: flex; flex-direction: column; height: 100vh; overflow: hidden; user-select: none; }
+        
+        header {
+            background-color: #1c2541;
+            padding: 12px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #3a506b;
+            z-index: 10;
+        }
+        .title-box h1 { font-size: 18px; color: #5bc0be; }
+        .title-box p { font-size: 12px; color: #a9bcd0; margin-top: 2px; }
+        
+        .stats-bar { display: flex; gap: 14px; align-items: center; }
+        .stat-item { background: #0b132b; padding: 6px 12px; border-radius: 6px; border: 1px solid #3a506b; text-align: center; min-width: 115px; }
+        .stat-label { font-size: 11px; color: #a9bcd0; }
+        .stat-value { font-size: 15px; font-weight: bold; color: #ffffff; margin-top: 2px; }
+        .stat-value.good { color: #4ade80; }
+        .stat-value.warn { color: #facc15; }
+        .stat-value.bad { color: #f87171; }
+
+        #game-container { position: relative; flex: 1; display: flex; justify-content: center; align-items: center; background: #070d1f; overflow: hidden; }
+        canvas { border: 2px solid #3a506b; box-shadow: 0 0 30px rgba(0,0,0,0.8); cursor: pointer; }
+
+        footer {
+            background-color: #1c2541;
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-top: 2px solid #3a506b;
+            z-index: 10;
+        }
+        .tools { display: flex; gap: 10px; align-items: center; }
+        button {
+            background: #3a506b; color: white; border: 2px solid transparent;
+            padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;
+            transition: all 0.15s;
+        }
+        button:hover { background: #4c6687; }
+        button.action-btn { background: #0077b6; }
+        button.action-btn:hover { background: #0096c7; }
+        button.danger-btn { background: #9b2226; }
+        button.danger-btn:hover { background: #ae2012; }
+
+        .controls-guide { font-size: 12px; color: #cbd5e1; line-height: 1.5; text-align: right; }
+        .key { background: #0b132b; padding: 2px 6px; border-radius: 4px; border: 1px solid #5bc0be; color: #5bc0be; font-weight: bold; }
+
+        #overlay {
+            position: absolute; top: 15px; left: 15px;
+            background: rgba(11, 19, 43, 0.90);
+            border: 1px solid #5bc0be;
+            padding: 14px; border-radius: 8px; max-width: 350px;
+            pointer-events: none;
+        }
+        #overlay h3 { font-size: 14px; color: #5bc0be; margin-bottom: 6px; }
+        #overlay p { font-size: 12px; color: #e2e8f0; line-height: 1.45; margin-bottom: 6px; }
+        .legend-row { display: flex; gap: 10px; margin-top: 6px; font-size: 11px; }
+        .badge { padding: 2px 7px; border-radius: 4px; font-weight: bold; color: #fff; }
+
+        #modal {
+            display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: #1c2541; border: 3px solid #4ade80; padding: 25px 35px; border-radius: 12px;
+            text-align: center; box-shadow: 0 0 50px rgba(0,0,0,0.9); z-index: 100; max-width: 480px;
+        }
+        #modal.fail { border-color: #f87171; }
+        #modal h2 { color: #4ade80; font-size: 22px; margin-bottom: 10px; }
+        #modal.fail h2 { color: #f87171; }
+        #modal p { font-size: 14px; color: #e2e8f0; margin-bottom: 18px; line-height: 1.6; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="title-box">
+        <h1>🏗️ 항만공학 시뮬레이터: 스마트 컨테이너 터미널 운영</h1>
+        <p>안벽 크레인(STS), 무인 야드 트랙터(AGV/YT), 장치장(Yard) 간의 하역 흐름과 재취급(Re-handling) 병목을 제어하세요.</p>
+    </div>
+    <div class="stats-bar">
+        <div class="stat-item">
+            <div class="stat-label">현재 스테이지</div>
+            <div class="stat-value" id="ui-stage">Stage 1</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-label">잔여 체선 시간</div>
+            <div class="stat-value good" id="ui-time">90.0 s</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-label">선박 적재/하역 완료</div>
+            <div class="stat-value" id="ui-teu">0 / 12 TEU</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-label">재취급(Re-handling) 횟수</div>
+            <div class="stat-value good" id="ui-rehandle">0 회</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-label">터미널 생산성</div>
+            <div class="stat-value" id="ui-prod">0 moves/hr</div>
+        </div>
+    </div>
+</header>
+
+<div id="game-container">
+    <canvas id="simCanvas"></canvas>
+    
+    <div id="overlay">
+        <h3 id="mission-title">📋 미션 1: 수입 화물 양하(Unloading) 및 장치장 배정</h3>
+        <p id="mission-desc"><b>WASD</b>로 안벽 크레인(STS)을 이동하고 <b>마우스 좌클릭</b>으로 선박의 컨테이너를 집어 하역 대기 트랙터(YT)에 상차하세요. <b>우클릭</b>으로 장치장(Yard) 블록의 우선순위를 지정할 수 있습니다.</p>
+        <div class="legend-row">
+            <span class="badge" style="background:#0284c7;">일반(수입)</span>
+            <span class="badge" style="background:#d97706;">냉동(Reefer)</span>
+            <span class="badge" style="background:#dc2626;">위험물(DG)</span>
+            <span class="badge" style="background:#059669;">수출 선적용</span>
+        </div>
+    </div>
+
+    <div id="modal">
+        <h2 id="modal-title">🎉 선박 하역 및 정시 출항 완료!</h2>
+        <p id="modal-desc"></p>
+        <button class="action-btn" id="modal-btn" onclick="handleModalAction()">다음 터미널 운영 미션 ➔</button>
+    </div>
+</div>
+
+<footer>
+    <div class="tools">
+        <button class="action-btn" onclick="buyExtraTractor()">+ 야드 트랙터(YT) 1대 추가 투입 (시간 -10초)</button>
+        <button class="danger-btn" onclick="resetStage()">미션 재시작 (R)</button>
+    </div>
+    <div class="controls-guide">
+        <span class="key">W A S D</span> 안벽 크레인(STS) 이동 &nbsp;|&nbsp;
+        <span class="key">Shift</span> 고속 권상/주행 모드 &nbsp;|&nbsp;
+        <span class="key">좌클릭</span> 컨테이너 집기/내려놓기 &nbsp;|&nbsp;
+        <span class="key">우클릭</span> 야드 블록 우선순위 지정
+    </div>
+</footer>
+
+<script>
+const canvas = document.getElementById('simCanvas');
+const ctx = canvas.getContext('2d');
+
+canvas.width = 1140;
+canvas.height = 680;
+
+// 컨테이너 유형 정의
+const CONTAINER_TYPES = {
+    IMPORT: { id: 'IMPORT', label: '일반', color: '#0284c7', yardBlock: 0 },
+    REEFER: { id: 'REEFER', label: '냉동', color: '#d97706', yardBlock: 1 },
+    DG:     { id: 'DG',     label: '위험', color: '#dc2626', yardBlock: 2 },
+    EXPORT: { id: 'EXPORT', label: '수출', color: '#059669', yardBlock: 3 }
+};
+
+const state = {
+    stage: 1,
+    timeLeft: 95.0,
+    maxTime: 95.0,
+    completedMoves: 0,
+    targetMoves: 12,
+    rehandles: 0,
+    ended: false,
+    success: false,
+    priorityBlock: 0, // 우클릭으로 지정하는 우선 장치장 블록
+    frameCount: 0
+};
+
+const keys = {};
+const mouse = { x: 0, y: 0 };
+
+// 안벽 크레인 (STS: Ship-to-Shore Crane)
+let sts = {
+    x: 280,
+    y: 195, // 선박 위(y=120~190) <-> 에이프런 트랙터 차선(y=265) 왕복
+    minX: 160,
+    maxX: 680,
+    minY: 115,
+    maxY: 270,
+    holding: null, // 현재 집고 있는 컨테이너 객체
+    speed: 4.5
+};
+
+// 선박 적재 슬롯 (2차원 베이 단면 표현: 8열 x 3단)
+let shipBays = [];
+const BAY_COLS = 8;
+const BAY_ROWS = 3;
+
+// 장치장 (Yard Blocks: 4개 블록, 각 블록당 4열 x 3단)
+let yardBlocks = [];
+
+// 야드 트랙터 (YT / AGV) 리스트
+let tractors = [];
+
+// 스테이지 데이터
+const stages = [
+    {
+        name: "Stage 1 (양하 작업 & 블록 분류)",
+        time: 95.0,
+        targetMoves: 12,
+        tractorCount: 3,
+        title: "📋 미션 1: 수입 화물 양하(Unloading) 및 전용 블록 적치",
+        desc: "선박 상단 컨테이너부터 <b>좌클릭</b>으로 집어 대기 중인 야드 트랙터(YT)에 내려놓으세요. <b>냉동(주황)</b>과 <b>위험물(빨강)</b>은 지정된 전용 야드 블록으로 자동 이송되지만, 아래층 화물을 먼저 꺼내려 하면 <b>재취급(Re-handling)</b> 페널티가 발생합니다!",
+        mode: "UNLOAD"
+    },
+    {
+        name: "Stage 2 (양·적하 동시 처리 & 병목 제어)",
+        time: 115.0,
+        targetMoves: 16,
+        tractorCount: 3,
+        title: "📋 미션 2: 양하(Unloading)와 수출 화물 적하(Loading) 병행",
+        desc: "수입 컨테이너를 모두 내리는 동시에, 야드에서 트랙터가 실어 나르는 <b>수출 컨테이너(녹색)</b>를 선박의 빈 슬롯에 적재(Loading)해야 합니다. 트랙터 대기열이 밀리지 않도록 <b>Shift(고속 작업)</b>를 활용하세요.",
+        mode: "DUAL"
+    },
+    {
+        name: "Stage 3 (피크타임 대형선 집중 하역)",
+        time: 125.0,
+        targetMoves: 20,
+        tractorCount: 4,
+        title: "📋 미션 3: 초대형 컨테이너선 집중 하역 및 생산성 극대화",
+        desc: "다수의 냉동/위험물 컨테이너가 혼재되어 있습니다. 야드 블록이 가득 차면 트랙터가 정체되므로 하단 버튼으로 <b>트랙터 추가 투입</b> 타이밍을 조절하고 재취급 없이 목표 물량을 처리하세요.",
+        mode: "PEAK"
+    }
+];
+
+function initStage(stageNum) {
+    const data = stages[(stageNum - 1) % stages.length];
+    state.stage = stageNum;
+    state.timeLeft = data.time;
+    state.maxTime = data.time;
+    state.completedMoves = 0;
+    state.targetMoves = data.targetMoves;
+    state.rehandles = 0;
+    state.ended = false;
+    state.success = false;
+    state.priorityBlock = 0;
+
+    sts.x = 280;
+    sts.y = 180;
+    sts.holding = null;
+
+    // 1) 장치장 블록 초기화 (4개 구역)
+    const blockConfigs = [
+        { name: "Block A (일반 수입)", type: "IMPORT", x: 110, y: 440, color: "#0284c7" },
+        { name: "Block B (냉동 Reefer)", type: "REEFER", x: 365, y: 440, color: "#d97706" },
+        { name: "Block C (위험물 DG)", type: "DG", x: 620, y: 440, color: "#dc2626" },
+        { name: "Block D (수출 선적대기)", type: "EXPORT", x: 875, y: 440, color: "#059669" }
+    ];
+
+    yardBlocks = blockConfigs.map((cfg, idx) => ({
+        ...cfg,
+        id: idx,
+        w: 210,
+        h: 170,
+        stacks: [[], [], [], []] // 4개 슬롯, 각 최대 3단
+    }));
+
+    // 2) 선박 적재 컨테이너 초기화 (8열 x 3단 = 최대 24슬롯)
+    shipBays = Array.from({ length: BAY_COLS }, () => []);
+    const importPool = ['IMPORT', 'IMPORT', 'REEFER', 'DG'];
+
+    let initialUnloadCount = data.mode === "DUAL" ? 10 : data.targetMoves;
+    for (let i = 0; i < initialUnloadCount; i++) {
+        const col = i % BAY_COLS;
+        if (shipBays[col].length < BAY_ROWS) {
+            const typeKey = importPool[(i * 3 + stageNum) % importPool.length];
+            shipBays[col].push({
+                type: CONTAINER_TYPES[typeKey],
+                task: 'UNLOAD'
+            });
+        }
+    }
+
+    // DUAL / PEAK 모드일 경우 Block D에 수출 선적 대기 컨테이너 배치
+    if (data.mode === "DUAL" || data.mode === "PEAK") {
+        const exportCount = data.targetMoves - initialUnloadCount;
+        for (let i = 0; i < exportCount; i++) {
+            const sIdx = i % 4;
+            if (yardBlocks[3].stacks[sIdx].length < 3) {
+                yardBlocks[3].stacks[sIdx].push({
+                    type: CONTAINER_TYPES.EXPORT,
+                    task: 'LOAD'
+                });
+            }
+        }
+    }
+
+    // 3) 야드 트랙터 (YT) 초기화
+    tractors = [];
+    for (let i = 0; i < data.tractorCount; i++) {
+        spawnTractor(i);
+    }
+
+    document.getElementById('ui-stage').innerText = data.name;
+    document.getElementById('mission-title').innerText = data.title;
+    document.getElementById('mission-desc').innerHTML = data.desc;
+    document.getElementById('modal').style.display = 'none';
+    updateUI();
+}
+
+function spawnTractor(index) {
+    // 일부 트랙터는 수출 컨테이너를 싣고 에이프런으로 진입
+    const hasExport = hasExportContainerInYard() && (index % 2 === 1);
+    let cargo = null;
+    if (hasExport) {
+        cargo = popExportContainerFromYard();
+    }
+
+    tractors.push({
+        id: index + 1,
+        x: 180 + index * 140,
+        y: 285,
+        targetX: 220 + index * 125,
+        targetY: 285,
+        state: cargo ? 'TO_APRON_LOAD' : 'IDLE_AT_APRON', // IDLE_AT_APRON, TO_YARD, TO_APRON_LOAD, RETURNING
+        cargo: cargo,
+        targetBlockId: -1,
+        speed: 2.6
+    });
+}
+
+function hasExportContainerInYard() {
+    const expBlock = yardBlocks[3];
+    return expBlock && expBlock.stacks.some(s => s.length > 0);
+}
+
+function popExportContainerFromYard() {
+    const expBlock = yardBlocks[3];
+    for (let i = 0; i < expBlock.stacks.length; i++) {
+        if (expBlock.stacks[i].length > 0) {
+            return expBlock.stacks[i].pop();
+        }
+    }
+    return null;
+}
+
+function buyExtraTractor() {
+    if (state.ended || state.timeLeft <= 12) return;
+    state.timeLeft -= 10;
+    spawnTractor(tractors.length);
+    updateUI();
+}
+
+function resetStage() {
+    initStage(state.stage);
+}
+
+function handleModalAction() {
+    if (state.success) {
+        initStage(state.stage + 1);
+    } else {
+        initStage(state.stage);
+    }
+}
+
+// ==========================================
+// 1. INPUT (입력: WASD, Shift, 마우스 좌/우클릭)
+// ==========================================
+window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (e.code === 'KeyR') resetStage();
+});
+
+window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+});
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - rect.left;
+    mouse.y = e.clientY - rect.top;
+});
+
+canvas.addEventListener('mousedown', (e) => {
+    if (state.ended) return;
+
+    if (e.button === 0) {
+        // 좌클릭: 안벽 크레인(STS) 스프레더 집기(Pick) / 내려놓기(Drop)
+        handleCraneAction();
+    } else if (e.button === 2) {
+        // 우클릭: 장치장(Yard) 블록 클릭 시 우선순위 지정
+        yardBlocks.forEach((blk, idx) => {
+            if (mouse.x >= blk.x && mouse.x <= blk.x + blk.w && mouse.y >= blk.y && mouse.y <= blk.y + blk.h) {
+                state.priorityBlock = idx;
+            }
+        });
+    }
+});
+
+function handleCraneAction() {
+    // 1) 크레인이 비어있는 경우 -> 선박 베이 또는 수출 트랙터에서 컨테이너 집기
+    if (!sts.holding) {
+        // (A) 선박 구역(y < 225)에 있는 경우
+        if (sts.y < 225) {
+            const colIdx = getBayColAt(sts.x);
+            if (colIdx !== -1 && shipBays[colIdx].length > 0) {
+                // 최상단 컨테이너 집기
+                const topContainer = shipBays[colIdx][shipBays[colIdx].length - 1];
+                if (topContainer.task === 'UNLOAD') {
+                    sts.holding = shipBays[colIdx].pop();
+                } else {
+                    // 이미 적재 완료된 수출 화물을 다시 집으려 하면 재취급 페널티 경고
+                    state.rehandles += 1;
+                    sts.holding = shipBays[colIdx].pop();
+                }
+                return;
+            }
+        }
+
+        // (B) 에이프런 트랙터 차선(y >= 225)에 있는 경우 -> 수출 화물을 실은 트랙터에서 집기
+        if (sts.y >= 225) {
+            for (const yt of tractors) {
+                if (Math.abs(yt.x - sts.x) < 42 && yt.cargo && yt.cargo.task === 'LOAD') {
+                    sts.holding = yt.cargo;
+                    yt.cargo = null;
+                    yt.state = 'IDLE_AT_APRON';
+                    return;
+                }
+            }
+        }
+    } else {
+        // 2) 크레인이 컨테이너를 들고 있는 경우 -> 트랙터에 상차 또는 선박 슬롯에 적재
+        // (A) 수입 화물(UNLOAD) -> 빈 야드 트랙터(YT)에 상차
+        if (sts.holding.task === 'UNLOAD' && sts.y >= 225) {
+            for (const yt of tractors) {
+                if (Math.abs(yt.x - sts.x) < 45 && !yt.cargo && yt.state === 'IDLE_AT_APRON') {
+                    yt.cargo = sts.holding;
+                    yt.targetBlockId = sts.holding.type.yardBlock;
+                    yt.state = 'TO_YARD';
+                    sts.holding = null;
+                    return;
+                }
+            }
+        }
+
+        // (B) 수출 화물(LOAD) -> 선박 빈 슬롯에 적재
+        if (sts.holding.task === 'LOAD' && sts.y < 225) {
+            const colIdx = getBayColAt(sts.x);
+            if (colIdx !== -1 && shipBays[colIdx].length < BAY_ROWS) {
+                // 만약 해당 열에 아직 양하(UNLOAD)해야 할 화물이 남아있는데 그 위에 수출 화물을 덮으면 재취급 발생!
+                const hasUnloadBelow = shipBays[colIdx].some(c => c.task === 'UNLOAD');
+                if (hasUnloadBelow) {
+                    state.rehandles += 1;
+                }
+                shipBays[colIdx].push(sts.holding);
+                sts.holding = null;
+                state.completedMoves += 1;
+                checkMissionClear();
+                return;
+            }
+        }
+    }
+}
+
+function getBayColAt(x) {
+    const startX = 185;
+    const colW = 62;
+    for (let i = 0; i < BAY_COLS; i++) {
+        const cx = startX + i * colW + colW / 2;
+        if (Math.abs(x - cx) < colW * 0.48) return i;
+    }
+    return -1;
+}
+
+// ==========================================
+// 2. UPDATE (갱신: 크레인 이동, 트랙터 주행/적치, 체선 시간 연산)
+// ==========================================
+function updatePhysics() {
+    if (state.ended) return;
+    state.frameCount += 1;
+
+    // 1) 체선 시간 카운트다운 (60fps 기준)
+    state.timeLeft -= 1 / 60;
+    if (state.timeLeft <= 0) {
+        state.timeLeft = 0;
+        endGame(false, `선박 허용 체선 시간(Turnaround Time)이 초과되었습니다!<br>처리 완료: <b>${state.completedMoves} / ${state.targetMoves} TEU</b> · 재취급: <b>${state.rehandles}회</b><br>Shift 고속 작업과 트랙터 추가 투입을 활용해 병목을 줄여보세요.`);
+        return;
+    }
+
+    // 2) 안벽 크레인(STS) 이동 제어 (WASD + Shift)
+    const isBoost = !!(keys['ShiftLeft'] || keys['ShiftRight']);
+    const moveSpeed = isBoost ? sts.speed * 1.85 : sts.speed;
+
+    if (keys['KeyA']) sts.x -= moveSpeed;
+    if (keys['KeyD']) sts.x += moveSpeed;
+    if (keys['KeyW']) sts.y -= moveSpeed;
+    if (keys['KeyS']) sts.y += moveSpeed;
+
+    sts.x = Math.max(sts.minX, Math.min(sts.maxX, sts.x));
+    sts.y = Math.max(sts.minY, Math.min(sts.maxY, sts.y));
+
+    // 3) 야드 트랙터(YT) 자율 주행 및 장치장(Yard) 이송 루프
+    tractors.forEach((yt, idx) => {
+        const ytSpeed = isBoost ? yt.speed * 1.3 : yt.speed;
+
+        if (yt.state === 'IDLE_AT_APRON') {
+            // 에이프런 대기 구역 정렬
+            const waitX = 190 + (idx % 5) * 115;
+            const waitY = 285;
+            moveEntityTowards(yt, waitX, waitY, ytSpeed);
+        } else if (yt.state === 'TO_YARD') {
+            // 지정된 장치장 블록으로 이동
+            const blk = yardBlocks[yt.targetBlockId];
+            const destX = blk.x + blk.w / 2;
+            const destY = blk.y - 24;
+
+            if (moveEntityTowards(yt, destX, destY, ytSpeed)) {
+                // 장치장 블록에 컨테이너 하역
+                placeContainerInYard(blk, yt.cargo);
+                yt.cargo = null;
+                state.completedMoves += 1;
+                checkMissionClear();
+
+                // 수출 선적할 컨테이너가 야드에 남아있다면 싣고 복귀
+                if (hasExportContainerInYard()) {
+                    yt.state = 'FETCH_EXPORT';
+                } else {
+                    yt.state = 'IDLE_AT_APRON';
+                }
+            }
+        } else if (yt.state === 'FETCH_EXPORT') {
+            const expBlk = yardBlocks[3];
+            const destX = expBlk.x + expBlk.w / 2;
+            const destY = expBlk.y - 24;
+
+            if (moveEntityTowards(yt, destX, destY, ytSpeed)) {
+                const expCargo = popExportContainerFromYard();
+                if (expCargo) {
+                    yt.cargo = expCargo;
+                    yt.state = 'TO_APRON_LOAD';
+                } else {
+                    yt.state = 'IDLE_AT_APRON';
+                }
+            }
+        } else if (yt.state === 'TO_APRON_LOAD') {
+            const waitX = 190 + (idx % 5) * 115;
+            const waitY = 285;
+            moveEntityTowards(yt, waitX, waitY, ytSpeed);
+        }
+    });
+
+    if (state.frameCount % 5 === 0) updateUI();
+}
+
+function moveEntityTowards(entity, tx, ty, speed) {
+    const dx = tx - entity.x;
+    const dy = ty - entity.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= speed) {
+        entity.x = tx;
+        entity.y = ty;
+        return true;
+    }
+    entity.x += (dx / dist) * speed;
+    entity.y += (dy / dist) * speed;
+    return false;
+}
+
+function placeContainerInYard(block, container) {
+    // 가장 낮은 단(Stack)에 적치
+    let minLen = 99;
+    let bestStack = 0;
+    for (let i = 0; i < block.stacks.length; i++) {
+        if (block.stacks[i].length < minLen) {
+            minLen = block.stacks[i].length;
+            bestStack = i;
+        }
+    }
+    if (block.stacks[bestStack].length < 3) {
+        block.stacks[bestStack].push(container);
+    } else {
+        // 해당 블록이 꽉 찼을 경우 인접 블록으로 우회 적치 + 재취급 페널티
+        state.rehandles += 1;
+        const fallback = yardBlocks[(block.id + 1) % 3];
+        fallback.stacks[0].push(container);
+    }
+}
+
+function checkMissionClear() {
+    if (state.completedMoves >= state.targetMoves && !state.ended) {
+        const elapsed = Math.max(1, state.maxTime - state.timeLeft);
+        const movesPerHour = Math.round((state.completedMoves / elapsed) * 3600);
+        endGame(true, `총 하역 처리량: <b>${state.completedMoves} TEU</b> 달성!<br>재취급(Re-handling) 발생: <b>${state.rehandles}회</b><br>환산 터미널 하역 생산성: <b>${movesPerHour} moves/hr</b>`);
+    }
+}
+
+function endGame(success, message) {
+    state.ended = true;
+    state.success = success;
+    const modal = document.getElementById('modal');
+    const title = document.getElementById('modal-title');
+    const desc = document.getElementById('modal-desc');
+    const btn = document.getElementById('modal-btn');
+
+    modal.className = success ? '' : 'fail';
+    title.innerText = success ? '🎉 터미널 하역 및 정시 출항 완료!' : '⚠️ 선박 체선 시간 초과 (하역 지연)';
+    desc.innerHTML = message;
+    btn.innerText = success ? '다음 터미널 미션 ➔' : '현재 미션 재도전 (R)';
+    modal.style.display = 'block';
+    updateUI();
+}
+
+function updateUI() {
+    const timeEl = document.getElementById('ui-time');
+    timeEl.innerText = `${state.timeLeft.toFixed(1)} s`;
+    timeEl.className = 'stat-value ' + (state.timeLeft > 30 ? 'good' : (state.timeLeft > 12 ? 'warn' : 'bad'));
+
+    document.getElementById('ui-teu').innerText = `${state.completedMoves} / ${state.targetMoves} TEU`;
+
+    const rehEl = document.getElementById('ui-rehandle');
+    rehEl.innerText = `${state.rehandles} 회`;
+    rehEl.className = 'stat-value ' + (state.rehandles === 0 ? 'good' : (state.rehandles <= 2 ? 'warn' : 'bad'));
+
+    const elapsed = Math.max(1, state.maxTime - state.timeLeft);
+    const prod = Math.round((state.completedMoves / elapsed) * 3600);
+    document.getElementById('ui-prod').innerText = `${prod} moves/hr`;
+}
+
+// ==========================================
+// 3. RENDER (렌더링: 선박, 안벽, 트랙터 차선, 장치장 블록, STS 크레인)
+// ==========================================
+function render() {
+    // 1) 항만 배경 (상단 해역 + 하단 터미널 부지)
+    ctx.fillStyle = '#0c2442'; // 해역
+    ctx.fillRect(0, 0, canvas.width, 235);
+
+    ctx.fillStyle = '#1e293b'; // 터미널 에이프런 & 야드 포장면
+    ctx.fillRect(0, 235, canvas.width, canvas.height - 235);
+
+    // 안벽 경계선 (Quay Wall)
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(0, 230, canvas.width, 8);
+
+    // 2) 에이프런 야드 트랙터(YT) 주행 차선 표시
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.setLineDash([12, 10]);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(40, 285);
+    ctx.lineTo(canvas.width - 40, 285);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(40, 355);
+    ctx.lineTo(canvas.width - 40, 355);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.5)';
+    ctx.font = '12px sans-serif';
+    ctx.fillText('에이프런 하역 차선 (Apron Lane · YT 상/하차 구역)', 45, 258);
+    ctx.fillText('야드 순환 주행 차선 (Transfer Lane)', 45, 345);
+
+    // 3) 접안 중인 컨테이너 선박 및 적재 슬롯(Bay) 렌더링
+    drawContainerShip();
+
+    // 4) 장치장 (Yard Blocks A, B, C, D) 렌더링
+    drawYardBlocks();
+
+    // 5) 야드 트랙터 (YT) 렌더링
+    drawTractors();
+
+    // 6) 안벽 크레인 (STS) 및 스프레더 렌더링
+    drawSTSCrane();
+}
+
+function drawContainerShip() {
+    const sx = 120;
+    const sy = 55;
+    const sw = 630;
+    const sh = 165;
+
+    // 선체 외곽
+    ctx.fillStyle = '#7f1d1d';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy + 20);
+    ctx.lineTo(sx + sw - 55, sy + 20);
+    ctx.lineTo(sx + sw, sy + sh / 2);
+    ctx.lineTo(sx + sw - 55, sy + sh - 10);
+    ctx.lineTo(sx, sy + sh - 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 선교(Bridge)
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(sx + 12, sy + 32, 34, sh - 54);
+
+    // 적재 슬롯 (8열 x 3단)
+    const startX = 185;
+    const colW = 62;
+    const boxH = 26;
+    const baseY = sy + sh - 22;
+
+    for (let c = 0; c < BAY_COLS; c++) {
+        const bx = startX + c * colW + 4;
+        // 빈 슬롯 가이드
+        for (let r = 0; r < BAY_ROWS; r++) {
+            const by = baseY - (r + 1) * (boxH + 3);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+            ctx.strokeRect(bx, by, colW - 8, boxH);
+        }
+
+        // 적재된 컨테이너
+        shipBays[c].forEach((cont, r) => {
+            const by = baseY - (r + 1) * (boxH + 3);
+            drawContainerBox(bx, by, colW - 8, boxH, cont);
+        });
+    }
+}
+
+function drawContainerBox(x, y, w, h, cont) {
+    ctx.fillStyle = cont.type.color;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(x, y, w, h);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillText(cont.type.label, x + w / 2 - 11, y + h / 2 + 4);
+}
+
+function drawYardBlocks() {
+    yardBlocks.forEach((blk, idx) => {
+        const isPriority = state.priorityBlock === idx;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(blk.x, blk.y, blk.w, blk.h);
+
+        ctx.strokeStyle = isPriority ? '#facc15' : blk.color;
+        ctx.lineWidth = isPriority ? 3 : 2;
+        ctx.strokeRect(blk.x, blk.y, blk.w, blk.h);
+
+        // 블록 타이틀
+        ctx.fillStyle = blk.color;
+        ctx.fillRect(blk.x, blk.y - 22, blk.w, 22);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(blk.name + (isPriority ? ' ★우선' : ''), blk.x + 10, blk.y - 7);
+
+        // 야드 내 컨테이너 적치 상태 (4열 x 3단)
+        const slotW = 46;
+        const boxH = 24;
+        const baseY = blk.y + blk.h - 12;
+
+        for (let s = 0; s < 4; s++) {
+            const sx = blk.x + 10 + s * (slotW + 3);
+            blk.stacks[s].forEach((cont, tier) => {
+                const sy = baseY - (tier + 1) * (boxH + 3);
+                drawContainerBox(sx, sy, slotW, boxH, cont);
+            });
+        }
+    });
+}
+
+function drawTractors() {
+    tractors.forEach(yt => {
+        ctx.save();
+        ctx.translate(yt.x, yt.y);
+
+        // 트랙터 차체
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(-26, -12, 52, 24);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(-26, -12, 52, 24);
+
+        // 운전석(앞부분)
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(14, -9, 10, 18);
+
+        // 상차된 컨테이너 표시
+        if (yt.cargo) {
+            ctx.fillStyle = yt.cargo.type.color;
+            ctx.fillRect(-24, -10, 36, 20);
+            ctx.strokeStyle = '#ffffff';
+            ctx.strokeRect(-24, -10, 36, 20);
+        }
+
+        // 번호
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText(`YT-${yt.id}`, -14, 24);
+
+        ctx.restore();
+    });
+}
+
+function drawSTSCrane() {
+    const isBoost = !!(keys['ShiftLeft'] || keys['ShiftRight']);
+
+    // 안벽 크레인 거더(Boom) 구조물
+    ctx.fillStyle = isBoost ? 'rgba(56, 189, 248, 0.28)' : 'rgba(148, 163, 184, 0.22)';
+    ctx.fillRect(sts.x - 16, 40, 32, 265);
+    ctx.strokeStyle = isBoost ? '#38bdf8' : '#94a3b8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sts.x - 16, 40, 32, 265);
+
+    // 트롤리 및 스프레더(Spreader)
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(sts.x - 30, sts.y - 16, 60, 32);
+    ctx.strokeStyle = '#0b132b';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sts.x - 30, sts.y - 16, 60, 32);
+
+    // 현재 집고 있는 컨테이너
+    if (sts.holding) {
+        drawContainerBox(sts.x - 27, sts.y - 13, 54, 26, sts.holding);
+    } else {
+        ctx.fillStyle = '#0b132b';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.fillText('STS 스프레더', sts.x - 26, sts.y + 4);
+    }
+}
+
+function gameLoop() {
+    updatePhysics();
+    render();
+    requestAnimationFrame(gameLoop);
+}
+
+initStage(1);
+gameLoop();
+</script>
+</body>
+</html>

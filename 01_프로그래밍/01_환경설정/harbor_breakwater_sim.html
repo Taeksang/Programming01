@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>항만공학 시뮬레이터: 방파제 설계와 파랑 차폐</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
+        body { background-color: #0b132b; color: #ffffff; display: flex; flex-direction: column; height: 100vh; overflow: hidden; user-select: none; }
+        
+        /* 상단 헤더 및 공학 계측 패널 */
+        header {
+            background-color: #1c2541;
+            padding: 12px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #3a506b;
+            z-index: 10;
+        }
+        .title-box h1 { font-size: 18px; color: #5bc0be; }
+        .title-box p { font-size: 12px; color: #a9bcd0; margin-top: 2px; }
+        
+        .stats-bar { display: flex; gap: 20px; align-items: center; }
+        .stat-item { background: #0b132b; padding: 6px 14px; border-radius: 6px; border: 1px solid #3a506b; text-align: center; }
+        .stat-label { font-size: 11px; color: #a9bcd0; }
+        .stat-value { font-size: 16px; font-weight: bold; color: #ffffff; margin-top: 2px; }
+        .stat-value.good { color: #4ade80; }
+        .stat-value.warn { color: #facc15; }
+        .stat-value.bad { color: #f87171; }
+
+        /* 메인 캔버스 영역 */
+        #game-container { position: relative; flex: 1; display: flex; justify-content: center; align-items: center; background: #070d1f; overflow: hidden; }
+        canvas { border: 2px solid #3a506b; box-shadow: 0 0 30px rgba(0,0,0,0.8); cursor: crosshair; }
+
+        /* 하단 컨트롤 및 공법 선택 패널 */
+        footer {
+            background-color: #1c2541;
+            padding: 12px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-top: 2px solid #3a506b;
+            z-index: 10;
+        }
+        .tools { display: flex; gap: 10px; }
+        button {
+            background: #3a506b; color: white; border: 2px solid transparent;
+            padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;
+            transition: all 0.15s;
+        }
+        button:hover { background: #4c6687; }
+        button.active { border-color: #5bc0be; background: #263859; box-shadow: 0 0 10px rgba(91, 192, 190, 0.4); }
+        button.action-btn { background: #0077b6; }
+        button.action-btn:hover { background: #0096c7; }
+        button.danger-btn { background: #9b2226; }
+        button.danger-btn:hover { background: #ae2012; }
+
+        .controls-guide { font-size: 12px; color: #cbd5e1; line-height: 1.5; text-align: right; }
+        .key { background: #0b132b; padding: 2px 6px; border-radius: 4px; border: 1px solid #5bc0be; color: #5bc0be; font-weight: bold; }
+
+        /* 시나리오 및 결과 오버레이 */
+        #overlay {
+            position: absolute; top: 15px; left: 15px;
+            background: rgba(11, 19, 43, 0.88);
+            border: 1px solid #5bc0be;
+            padding: 14px; border-radius: 8px; max-width: 340px;
+            pointer-events: none;
+        }
+        #overlay h3 { font-size: 14px; color: #5bc0be; margin-bottom: 6px; }
+        #overlay p { font-size: 12px; color: #e2e8f0; line-height: 1.45; margin-bottom: 6px; }
+        .wave-dir-badge { display: inline-block; background: #0077b6; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+
+        /* 미션 클리어 모달 */
+        #clear-modal {
+            display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: #1c2541; border: 3px solid #4ade80; padding: 25px 35px; border-radius: 12px;
+            text-align: center; box-shadow: 0 0 50px rgba(0,0,0,0.9); z-index: 100;
+        }
+        #clear-modal h2 { color: #4ade80; font-size: 24px; margin-bottom: 10px; }
+        #clear-modal p { font-size: 14px; color: #e2e8f0; margin-bottom: 18px; line-height: 1.6; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="title-box">
+        <h1>🌊 항만공학 시뮬레이터: 방파제 설계와 파랑 차폐</h1>
+        <p>파랑의 회절(Diffraction)과 반사를 제어하여 항내 정온도(Tranquility)를 확보하세요.</p>
+    </div>
+    <div class="stats-bar">
+        <div class="stat-item">
+            <div class="stat-label">현재 스테이지</div>
+            <div class="stat-value" id="ui-stage">Stage 1 (정면 입사파)</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-label">가용 설계 예산</div>
+            <div class="stat-value" id="ui-budget">1,000 억</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-label">선박 위치 유의파고 (목표 ≤ 0.5m)</div>
+            <div class="stat-value bad" id="ui-wave-height">2.50 m</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-label">항내 정온도 안정화</div>
+            <div class="stat-value" id="ui-progress">0 %</div>
+        </div>
+    </div>
+</header>
+
+<div id="game-container">
+    <canvas id="simCanvas"></canvas>
+    
+    <div id="overlay">
+        <h3 id="mission-title">📋 설계 목표: 신항만 외곽 방파제 배치</h3>
+        <p id="mission-desc">외해(상단)에서 내습하는 높은 파랑으로부터 안벽에 정박한 선박 2척을 보호하세요. 단, 선박이 드나들 수 있도록 <b>항입구(통항로)는 반드시 열어두어야</b> 합니다.</p>
+        <div><span class="wave-dir-badge" id="wave-info">입사파 조건: 파고 3.0m / 주기 8.0s / 북풍(↓)</span></div>
+    </div>
+
+    <div id="clear-modal">
+        <h2>🎉 항내 정온도 확보 성공!</h2>
+        <p id="clear-summary">설계한 방파제가 파랑의 회절 에너지를 효과적으로 차단했습니다.</p>
+        <button class="action-btn" onclick="nextStage()">다음 해역(Stage) 설계하기 ➔</button>
+    </div>
+</div>
+
+<footer>
+    <div class="tools">
+        <button id="btn-caisson" class="active" onclick="selectTool(1)">[1] 직립식 케이슨 (15억/블록 · 반사율 높음)</button>
+        <button id="btn-rubble" onclick="selectTool(2)">[2] 사석 경사제/소파블록 (25억/블록 · 파랑 흡수)</button>
+        <button class="action-btn" onclick="toggleWaveGauge()">파고 등고선 표시 ON/OFF</button>
+        <button class="danger-btn" onclick="resetStage()">현재 설계 초기화 (R)</button>
+    </div>
+    <div class="controls-guide">
+        <span class="key">좌클릭/드래그</span> 방파제 설치 &nbsp;|&nbsp;
+        <span class="key">우클릭/드래그</span> 철거(80% 환급) &nbsp;|&nbsp;
+        <span class="key">WASD</span> 시점 이동 &nbsp;|&nbsp;
+        <span class="key">Shift</span> 3배속 시뮬레이션
+    </div>
+</footer>
+
+<script>
+const canvas = document.getElementById('simCanvas');
+const ctx = canvas.getContext('2d');
+
+const COLS = 160;
+const ROWS = 100;
+const CELL_SIZE = 7;
+
+canvas.width = COLS * CELL_SIZE;
+canvas.height = ROWS * CELL_SIZE;
+
+let uPrev = new Float32Array(COLS * ROWS);
+let uCurr = new Float32Array(COLS * ROWS);
+let uNext = new Float32Array(COLS * ROWS);
+let terrain = new Uint8Array(COLS * ROWS);
+
+const state = {
+    stage: 1,
+    budget: 1000,
+    selectedTool: 1,
+    time: 0,
+    waveAngle: Math.PI / 2,
+    wavePeriod: 28,
+    waveAmp: 3.0,
+    showContour: false,
+    stabilityTimer: 0,
+    requiredStability: 180,
+    cleared: false,
+    camX: 0,
+    camY: 0,
+    zoom: 1.0
+};
+
+const keys = {};
+const mouse = { x: 0, y: 0, gridX: -1, gridY: -1, leftDown: false, rightDown: false };
+
+const stages = [
+    {
+        name: "Stage 1 (단일 방향 정면 입사파)",
+        budget: 900,
+        waveAngle: Math.PI / 2,
+        waveAmp: 3.0,
+        title: "📋 미션 1: 기본 외곽 방파제 배치와 회절 이해",
+        desc: "북쪽 외해에서 파도가 직각으로 들어옵니다. 방파제 틈새(항입구)로 들어온 파도가 <b>부채꼴 모양으로 회절(Diffraction)</b>하여 선박에 도달하는 현상을 관찰하고, 안벽의 선박 2척을 보호하세요.",
+        waveInfo: "입사파 조건: 파고 3.0m / 북풍(↓) / 목표 유의파고 ≤ 0.50m",
+        ships: [
+            { x: 55, y: 84, w: 14, h: 4, waveHeight: 0, phase: 0 },
+            { x: 95, y: 84, w: 14, h: 4, waveHeight: 0, phase: 1 }
+        ],
+        channel: { x1: 72, x2: 88, y1: 35, y2: 80 }
+    },
+    {
+        name: "Stage 2 (사선 입사파 - 북동풍)",
+        budget: 1100,
+        waveAngle: Math.PI * 0.68,
+        waveAmp: 3.4,
+        title: "📋 미션 2: 사선 입사파 차폐 및 중첩 방파제",
+        desc: "파도가 북동쪽(우측 상단)에서 비스듬히 내습합니다. 단일 일자형 방파제로는 사선 파랑이 항입구로 직격합니다. 주방파제와 부방파제를 엇갈리게 배치해 파랑 에너지를 차단하세요.",
+        waveInfo: "입사파 조건: 파고 3.4m / 북동풍(↙) / 목표 유의파고 ≤ 0.50m",
+        ships: [
+            { x: 45, y: 84, w: 16, h: 4, waveHeight: 0, phase: 0 },
+            { x: 85, y: 84, w: 16, h: 4, waveHeight: 0, phase: 2 }
+        ],
+        channel: { x1: 65, x2: 82, y1: 30, y2: 80 }
+    },
+    {
+        name: "Stage 3 (고파랑 너울성 파도 & 반사파 제어)",
+        budget: 1350,
+        waveAngle: Math.PI * 0.35,
+        waveAmp: 4.0,
+        title: "📋 미션 3: 고파랑 너울 및 항내 중복파 제어",
+        desc: "매우 강한 너울성 파도가 북서쪽(좌측 상단)에서 유입됩니다. 직립식 케이슨만 사용하면 항내 반사파(중복파)가 커질 수 있으므로 <b>[2] 사석 경사제(소파블록)</b>를 적절히 혼합해 파랑 에너지를 흡수하세요.",
+        waveInfo: "입사파 조건: 파고 4.0m / 북서풍(↘) / 목표 유의파고 ≤ 0.50m",
+        ships: [
+            { x: 50, y: 84, w: 16, h: 4, waveHeight: 0, phase: 0 },
+            { x: 105, y: 84, w: 16, h: 4, waveHeight: 0, phase: 1.5 }
+        ],
+        channel: { x1: 75, x2: 92, y1: 30, y2: 80 }
+    }
+];
+
+let currentShips = [];
+let currentChannel = null;
+
+function initStage(stageNum) {
+    const data = stages[(stageNum - 1) % stages.length];
+    state.stage = stageNum;
+    state.budget = data.budget;
+    state.waveAngle = data.waveAngle;
+    state.waveAmp = data.waveAmp;
+    state.stabilityTimer = 0;
+    state.cleared = false;
+    state.time = 0;
+
+    uPrev.fill(0);
+    uCurr.fill(0);
+    uNext.fill(0);
+    terrain.fill(0);
+
+    for (let y = 88; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+            terrain[y * COLS + x] = 3;
+        }
+    }
+    for (let y = 65; y < 88; y++) {
+        for (let x = 0; x < 22; x++) terrain[y * COLS + x] = 3;
+        for (let x = COLS - 22; x < COLS; x++) terrain[y * COLS + x] = 3;
+    }
+
+    currentShips = JSON.parse(JSON.stringify(data.ships));
+    currentChannel = data.channel;
+
+    document.getElementById('ui-stage').innerText = data.name;
+    document.getElementById('mission-title').innerText = data.title;
+    document.getElementById('mission-desc').innerHTML = data.desc;
+    document.getElementById('wave-info').innerText = data.waveInfo;
+    document.getElementById('clear-modal').style.display = 'none';
+    updateUI();
+}
+
+function selectTool(toolId) {
+    state.selectedTool = toolId;
+    document.getElementById('btn-caisson').classList.toggle('active', toolId === 1);
+    document.getElementById('btn-rubble').classList.toggle('active', toolId === 2);
+}
+
+function toggleWaveGauge() {
+    state.showContour = !state.showContour;
+}
+
+function resetStage() {
+    initStage(state.stage);
+}
+
+function nextStage() {
+    initStage(state.stage + 1);
+}
+
+window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (e.code === 'Digit1') selectTool(1);
+    if (e.code === 'Digit2') selectTool(2);
+    if (e.code === 'KeyR') resetStage();
+});
+
+window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+});
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const rawX = e.clientX - rect.left - state.camX;
+    const rawY = e.clientY - rect.top - state.camY;
+    mouse.gridX = Math.floor(rawX / CELL_SIZE);
+    mouse.gridY = Math.floor(rawY / CELL_SIZE);
+
+    if (mouse.leftDown) buildBreakwater(mouse.gridX, mouse.gridY);
+    if (mouse.rightDown) removeBreakwater(mouse.gridX, mouse.gridY);
+});
+
+canvas.addEventListener('mousedown', (e) => {
+    if (e.button === 0) {
+        mouse.leftDown = true;
+        buildBreakwater(mouse.gridX, mouse.gridY);
+    } else if (e.button === 2) {
+        mouse.rightDown = true;
+        removeBreakwater(mouse.gridX, mouse.gridY);
+    }
+});
+
+window.addEventListener('mouseup', () => {
+    mouse.leftDown = false;
+    mouse.rightDown = false;
+});
+
+function buildBreakwater(gx, gy) {
+    if (state.cleared) return;
+    const cost = state.selectedTool === 1 ? 15 : 25;
+
+    for (let dy = 0; dy <= 1; dy++) {
+        for (let dx = 0; dx <= 1; dx++) {
+            const x = gx + dx;
+            const y = gy + dy;
+            if (x < 5 || x >= COLS - 5 || y < 12 || y >= 85) continue;
+
+            if (currentChannel && x >= currentChannel.x1 && x <= currentChannel.x2 && y >= currentChannel.y1 && y <= currentChannel.y2) {
+                continue;
+            }
+
+            const idx = y * COLS + x;
+            if (terrain[idx] === 0 && state.budget >= cost) {
+                terrain[idx] = state.selectedTool;
+                uCurr[idx] = 0;
+                uPrev[idx] = 0;
+                state.budget -= cost;
+            }
+        }
+    }
+    updateUI();
+}
+
+function removeBreakwater(gx, gy) {
+    if (state.cleared) return;
+    for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+            const x = gx + dx;
+            const y = gy + dy;
+            if (x < 0 || x >= COLS || y < 0 || y >= ROWS) continue;
+            const idx = y * COLS + x;
+            if (terrain[idx] === 1 || terrain[idx] === 2) {
+                const refund = terrain[idx] === 1 ? 12 : 20;
+                terrain[idx] = 0;
+                state.budget += refund;
+            }
+        }
+    }
+    updateUI();
+}
+
+function updatePhysics() {
+    const camSpeed = 6;
+    if (keys['KeyW']) state.camY = Math.min(state.camY + camSpeed, 120);
+    if (keys['KeyS']) state.camY = Math.max(state.camY - camSpeed, -120);
+    if (keys['KeyA']) state.camX = Math.min(state.camX + camSpeed, 150);
+    if (keys['KeyD']) state.camX = Math.max(state.camX - camSpeed, -150);
+
+    const steps = (keys['ShiftLeft'] || keys['ShiftRight']) ? 3 : 1;
+
+    for (let s = 0; s < steps; s++) {
+        state.time += 1;
+
+        const kx = Math.cos(state.waveAngle) * 0.22;
+        const ky = Math.sin(state.waveAngle) * 0.22;
+        const omega = 0.22;
+
+        for (let x = 1; x < COLS - 1; x++) {
+            for (let y = 1; y <= 4; y++) {
+                const phase = kx * x + ky * y - omega * state.time;
+                uCurr[y * COLS + x] = Math.sin(phase) * state.waveAmp;
+            }
+        }
+        for (let y = 1; y < 55; y++) {
+            if (Math.cos(state.waveAngle) > 0.1) {
+                const phase = kx * 1 + ky * y - omega * state.time;
+                uCurr[y * COLS + 1] = Math.sin(phase) * state.waveAmp;
+            } else if (Math.cos(state.waveAngle) < -0.1) {
+                const phase = kx * (COLS - 2) + ky * y - omega * state.time;
+                uCurr[y * COLS + (COLS - 2)] = Math.sin(phase) * state.waveAmp;
+            }
+        }
+
+        const c2 = 0.42;
+        const globalDamping = 0.9965;
+
+        for (let y = 1; y < ROWS - 1; y++) {
+            for (let x = 1; x < COLS - 1; x++) {
+                const idx = y * COLS + x;
+                const t = terrain[idx];
+
+                if (t === 1 || t === 2 || t === 3) {
+                    uNext[idx] = 0;
+                    continue;
+                }
+
+                let sumNeighbors = 0;
+                const neighbors = [idx - 1, idx + 1, idx - COLS, idx + COLS];
+                let localDamping = globalDamping;
+
+                for (let n = 0; n < 4; n++) {
+                    const nIdx = neighbors[n];
+                    const nt = terrain[nIdx];
+                    if (nt === 0) {
+                        sumNeighbors += uCurr[nIdx];
+                    } else if (nt === 1) {
+                        sumNeighbors += uCurr[idx] * 0.95;
+                    } else if (nt === 2) {
+                        sumNeighbors += uCurr[idx] * 0.25;
+                        localDamping *= 0.92;
+                    } else if (nt === 3) {
+                        sumNeighbors += uCurr[idx] * 0.85;
+                    }
+                }
+
+                if (x < 6 || x > COLS - 7 || y > ROWS - 6) {
+                    localDamping *= 0.88;
+                }
+
+                const laplacian = sumNeighbors - 4 * uCurr[idx];
+                uNext[idx] = (2 * uCurr[idx] - uPrev[idx] + c2 * laplacian) * localDamping;
+            }
+        }
+
+        let temp = uPrev;
+        uPrev = uCurr;
+        uCurr = uNext;
+        uNext = temp;
+    }
+
+    let maxShipWave = 0;
+    currentShips.forEach(ship => {
+        let localEnergy = 0;
+        let count = 0;
+        for (let sy = ship.y - 2; sy <= ship.y + 2; sy++) {
+            for (let sx = ship.x; sx < ship.x + ship.w; sx++) {
+                const val = Math.abs(uCurr[sy * COLS + sx]);
+                localEnergy += val;
+                count++;
+            }
+        }
+        const instantH = (localEnergy / count) * 1.45;
+        ship.waveHeight = ship.waveHeight * 0.92 + instantH * 0.08;
+        ship.phase = uCurr[ship.y * COLS + Math.floor(ship.x + ship.w / 2)];
+        if (ship.waveHeight > maxShipWave) maxShipWave = ship.waveHeight;
+    });
+
+    if (!state.cleared) {
+        if (maxShipWave <= 0.50 && state.time > 120) {
+            state.stabilityTimer += steps;
+            if (state.stabilityTimer >= state.requiredStability) {
+                state.cleared = true;
+                showClearModal(maxShipWave);
+            }
+        } else {
+            state.stabilityTimer = Math.max(0, state.stabilityTimer - 1);
+        }
+    }
+
+    if (state.time % 5 === 0) updateUI(maxShipWave);
+}
+
+function updateUI(maxWave = 2.5) {
+    document.getElementById('ui-budget').innerText = `${state.budget.toLocaleString()} 억`;
+
+    const waveEl = document.getElementById('ui-wave-height');
+    waveEl.innerText = `${maxWave.toFixed(2)} m`;
+    waveEl.className = 'stat-value ' + (maxWave <= 0.50 ? 'good' : (maxWave <= 1.0 ? 'warn' : 'bad'));
+
+    const pct = Math.min(100, Math.floor((state.stabilityTimer / state.requiredStability) * 100));
+    const progEl = document.getElementById('ui-progress');
+    progEl.innerText = `${pct} %`;
+    progEl.className = 'stat-value ' + (pct > 50 ? 'good' : '');
+}
+
+function showClearModal(finalWave) {
+    const modal = document.getElementById('clear-modal');
+    const summary = document.getElementById('clear-summary');
+    summary.innerHTML = `안벽 선박 위치 유의파고: <b>${finalWave.toFixed(2)}m</b> (기준 0.50m 이하 충족)<br> 잔여 건설 예산: <b>${state.budget.toLocaleString()}억 원</b><br> 회절파 에너지를 효과적으로 제어하여 안전한 항내 정온도를 확보했습니다!`;
+    modal.style.display = 'block';
+}
+
+function render() {
+    ctx.fillStyle = '#070d1f';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.save();
+    ctx.translate(state.camX, state.camY);
+
+    for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+            const idx = y * COLS + x;
+            const t = terrain[idx];
+            const px = x * CELL_SIZE;
+            const py = y * CELL_SIZE;
+
+            if (t === 0) {
+                const h = uCurr[idx];
+                if (state.showContour) {
+                    const absH = Math.abs(h);
+                    if (absH < 0.35) ctx.fillStyle = '#0f294a';
+                    else if (absH < 0.8) ctx.fillStyle = '#0077b6';
+                    else if (absH < 1.5) ctx.fillStyle = '#f59e0b';
+                    else ctx.fillStyle = '#ef4444';
+                } else {
+                    const intensity = Math.max(-1, Math.min(1, h / 2.2));
+                    const r = Math.floor(14 + Math.max(0, intensity) * 160);
+                    const g = Math.floor(55 + intensity * 45 + Math.max(0, intensity) * 90);
+                    const b = Math.floor(115 + intensity * 65);
+                    ctx.fillStyle = `rgb(${r},${g},${b})`;
+                }
+                ctx.fillRect(px, py, CELL_SIZE, CELL_SIZE);
+            } else if (t === 1) {
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(px, py, CELL_SIZE, CELL_SIZE);
+                ctx.strokeStyle = '#475569';
+                ctx.strokeRect(px, py, CELL_SIZE, CELL_SIZE);
+            } else if (t === 2) {
+                ctx.fillStyle = '#d97706';
+                ctx.fillRect(px, py, CELL_SIZE, CELL_SIZE);
+                ctx.fillStyle = '#78350f';
+                ctx.fillRect(px + 2, py + 2, CELL_SIZE - 4, CELL_SIZE - 4);
+            } else if (t === 3) {
+                ctx.fillStyle = (y === 88) ? '#94a3b8' : '#1e293b';
+                ctx.fillRect(px, py, CELL_SIZE, CELL_SIZE);
+            }
+        }
+    }
+
+    if (currentChannel) {
+        const cx = currentChannel.x1 * CELL_SIZE;
+        const cy = currentChannel.y1 * CELL_SIZE;
+        const cw = (currentChannel.x2 - currentChannel.x1 + 1) * CELL_SIZE;
+        const ch = (currentChannel.y2 - currentChannel.y1 + 1) * CELL_SIZE;
+
+        ctx.strokeStyle = 'rgba(91, 192, 190, 0.45)';
+        ctx.setLineDash([5, 5]);
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(cx, cy, cw, ch);
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = 'rgba(91, 192, 190, 0.7)';
+        ctx.font = '11px sans-serif';
+        ctx.fillText('항로 (설치 금지)', cx + 12, cy + 16);
+    }
+
+    drawWaveArrows();
+
+    currentShips.forEach((ship, i) => {
+        const sx = ship.x * CELL_SIZE;
+        const sy = ship.y * CELL_SIZE + ship.phase * 2.5;
+        const sw = ship.w * CELL_SIZE;
+        const sh = ship.h * CELL_SIZE;
+
+        ctx.save();
+        ctx.translate(sx + sw / 2, sy + sh / 2);
+        ctx.rotate(ship.phase * 0.04);
+
+        ctx.fillStyle = ship.waveHeight <= 0.50 ? '#10b981' : '#ef4444';
+        ctx.beginPath();
+        ctx.moveTo(-sw / 2, -sh / 2);
+        ctx.lineTo(sw / 2 - 12, -sh / 2);
+        ctx.lineTo(sw / 2, 0);
+        ctx.lineTo(sw / 2 - 12, sh / 2);
+        ctx.lineTo(-sw / 2, sh / 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(`선박 #${i + 1} (${ship.waveHeight.toFixed(2)}m)`, -sw / 2, -sh / 2 - 6);
+        ctx.restore();
+    });
+
+    if (mouse.gridX >= 0 && mouse.gridY >= 0 && !state.cleared) {
+        const px = mouse.gridX * CELL_SIZE;
+        const py = mouse.gridY * CELL_SIZE;
+        ctx.strokeStyle = state.selectedTool === 1 ? '#ffffff' : '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px, py, CELL_SIZE * 2, CELL_SIZE * 2);
+    }
+
+    ctx.restore();
+}
+
+function drawWaveArrows() {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 2;
+
+    const dx = Math.cos(state.waveAngle) * 28;
+    const dy = Math.sin(state.waveAngle) * 28;
+
+    for (let x = 180; x < canvas.width - 150; x += 220) {
+        const y = 32;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + dx, y + dy);
+        ctx.stroke();
+
+        const angle = state.waveAngle;
+        ctx.beginPath();
+        ctx.moveTo(x + dx, y + dy);
+        ctx.lineTo(x + dx - 8 * Math.cos(angle - 0.5), y + dy - 8 * Math.sin(angle - 0.5));
+        ctx.lineTo(x + dx - 8 * Math.cos(angle + 0.5), y + dy - 8 * Math.sin(angle + 0.5));
+        ctx.closePath();
+        ctx.fill();
+    }
+}
+
+function gameLoop() {
+    updatePhysics();
+    render();
+    requestAnimationFrame(gameLoop);
+}
+
+initStage(1);
+gameLoop();
+</script>
+</body>
+</html>
