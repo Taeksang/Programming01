@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2D 충돌 판정 실습: 함정 탈출 게임 (AABB / Circle / SAT)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background-color: #0f172a;
+      color: #f8fafc;
+      font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 16px;
+    }
+    .header {
+      text-align: center;
+      margin-bottom: 12px;
+    }
+    .header h1 {
+      font-size: 1.4rem;
+      margin-bottom: 6px;
+      color: #38bdf8;
+    }
+    .header p {
+      font-size: 0.9rem;
+      color: #cbd5e1;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: center;
+      background: #1e293b;
+      padding: 10px 16px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      border: 1px solid #334155;
+      max-width: 900px;
+      width: 100%;
+    }
+    .btn-group {
+      display: flex;
+      gap: 6px;
+    }
+    button {
+      background: #334155;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+    button:hover {
+      background: #475569;
+    }
+    button.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+    }
+    .toggle-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      user-select: none;
+      padding: 4px 8px;
+      background: #0f172a;
+      border-radius: 6px;
+      border: 1px solid #334155;
+    }
+    .canvas-wrapper {
+      position: relative;
+      border: 2px solid #334155;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+    }
+    canvas {
+      display: block;
+      background: #0b1120;
+    }
+    .info-panel {
+      margin-top: 12px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 12px 16px;
+      max-width: 900px;
+      width: 100%;
+      font-size: 0.88rem;
+      line-height: 1.5;
+      color: #e2e8f0;
+    }
+    .info-panel strong {
+      color: #38bdf8;
+    }
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid #334155;
+      font-size: 0.85rem;
+      color: #94a3b8;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: bold;
+      font-size: 0.8rem;
+    }
+    .badge-aabb { background: #b45309; color: #fef3c7; }
+    .badge-circle { background: #047857; color: #d1fae5; }
+    .badge-sat { background: #6d28d9; color: #ede9fe; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>2D 충돌 알고리즘 비교 실습: 함정 탈출 게임</h1>
+    <p>이동: <strong>WASD</strong> 또는 <strong>방향키</strong> | 모드 전환: <strong>1 (AABB)</strong>, <strong>2 (원 충돌)</strong>, <strong>3 (SAT)</strong> | 히트박스 표시: <strong>H</strong> | 재시작: <strong>R</strong></p>
+  </div>
+
+  <div class="controls">
+    <span>충돌 방식 선택:</span>
+    <div class="btn-group">
+      <button id="btn-aabb" class="active" onclick="setMode('AABB')">1. AABB 충돌</button>
+      <button id="btn-circle" onclick="setMode('CIRCLE')">2. 원(Circle) 충돌</button>
+      <button id="btn-sat" onclick="setMode('SAT')">3. SAT(분리축) 충돌</button>
+    </div>
+    <label class="toggle-label">
+      <input type="checkbox" id="chk-hitbox" checked onchange="toggleHitbox()" />
+      히트박스(충돌 영역) 시각화 (H)
+    </label>
+    <button onclick="resetGame()">다시 시작 (R)</button>
+  </div>
+
+  <div class="canvas-wrapper">
+    <canvas id="gameCanvas" width="900" height="500"></canvas>
+  </div>
+
+  <div class="info-panel">
+    <div id="mode-desc">
+      <span class="badge badge-aabb">AABB 충돌</span>
+      <strong>축 정렬 경계 상자(Axis-Aligned Bounding Box):</strong> 모든 오브젝트를 회전하지 않는 직사각형(X/Y축 평행)으로 감싸서 판정합니다. 회전하는 톱니나 대각선 레이저의 경우 실제 모양보다 훨씬 넓은 사각형 영역이 잡혀 <strong>스치지도 않았는데 충돌하는 현상</strong>을 직접 확인할 수 있습니다.
+    </div>
+    <div class="status-bar">
+      <span>목표: 파란색 플레이어를 조종해 함정을 피해 오른쪽 초록색 탈출구(GOAL)에 도달하세요!</span>
+      <span id="death-counter">충돌(실패) 횟수: 0회</span>
+    </div>
+  </div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// 게임 상태 및 설정
+let collisionMode = 'AABB'; // 'AABB' | 'CIRCLE' | 'SAT'
+let showHitbox = true;
+let deathCount = 0;
+let gameState = 'PLAYING'; // 'PLAYING' | 'WIN' | 'DEAD'
+let stateTimer = 0;
+
+// 키보드 입력
+const keys = {};
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (e.code === 'Digit1') setMode('AABB');
+  if (e.code === 'Digit2') setMode('CIRCLE');
+  if (e.code === 'Digit3') setMode('SAT');
+  if (e.code === 'KeyH') {
+    const chk = document.getElementById('chk-hitbox');
+    chk.checked = !chk.checked;
+    toggleHitbox();
+  }
+  if (e.code === 'KeyR') resetGame();
+});
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+});
+
+function toggleHitbox() {
+  showHitbox = document.getElementById('chk-hitbox').checked;
+}
+
+function setMode(mode) {
+  collisionMode = mode;
+  document.getElementById('btn-aabb').classList.toggle('active', mode === 'AABB');
+  document.getElementById('btn-circle').classList.toggle('active', mode === 'CIRCLE');
+  document.getElementById('btn-sat').classList.toggle('active', mode === 'SAT');
+
+  const descEl = document.getElementById('mode-desc');
+  if (mode === 'AABB') {
+    descEl.innerHTML = `<span class="badge badge-aabb">AABB 충돌</span> <strong>축 정렬 경계 상자(Axis-Aligned Bounding Box):</strong> 모든 오브젝트를 회전하지 않는 직사각형으로 감싸서 판정합니다. 회전하는 장애물이나 삼각형 가시의 모서리 빈 공간까지 판정 영역에 포함되어 <strong>가장 판정이 빡빡(오차 큼)</strong>합니다.`;
+  } else if (mode === 'CIRCLE') {
+    descEl.innerHTML = `<span class="badge badge-circle">원(Circle) 충돌</span> <strong>중심점 거리 기반 원형 판정:</strong> 두 도형의 중심 거리와 반지름의 합을 비교합니다. 원형 톱니바퀴에는 잘 맞지만, 길쭉한 회전 막대나 벽 모서리에서는 <strong>원 밖으로 삐져나온 부분을 통과하거나 빈 공간을 맞는 오차</strong>가 생깁니다.`;
+  } else if (mode === 'SAT') {
+    descEl.innerHTML = `<span class="badge badge-sat">SAT(분리축 이론) 충돌</span> <strong>Separating Axis Theorem:</strong> 볼록 다각형(사각형, 삼각형, 회전 막대 등)의 모든 변의 법선 벡터(축)에 도형을 투영하여 겹침 여부를 검사합니다. <strong>회전하는 막대나 삼각형 가시의 실제 외곽선과 정확히 일치</strong>하는 정밀 충돌을 보여줍니다.`;
+  }
+}
+
+// 플레이어 정의 (모서리가 둥근 육각형/정사각형 형태 - SAT를 위해 다각형 정점 지원)
+const player = {
+  x: 60,
+  y: 250,
+  size: 26, // 가로세로 크기
+  radius: 13,
+  speed: 240,
+  angle: 0,
+  getPolygon() {
+    // 팔각형 형태로 만들어 AABB/원/SAT 차이를 명확히 체감 가능하게 함
+    const r = this.size / 2;
+    const c = r * 0.72;
+    return [
+      { x: this.x - c, y: this.y - r },
+      { x: this.x + c, y: this.y - r },
+      { x: this.x + r, y: this.y - c },
+      { x: this.x + r, y: this.y + c },
+      { x: this.x + c, y: this.y + r },
+      { x: this.x - c, y: this.y + r },
+      { x: this.x - r, y: this.y + c },
+      { x: this.x - r, y: this.y - c }
+    ];
+  },
+  getAABB() {
+    const half = this.size / 2;
+    return {
+      minX: this.x - half,
+      maxX: this.x + half,
+      minY: this.y - half,
+      maxY: this.y + half
+    };
+  },
+  getCircle() {
+    return { x: this.x, y: this.y, r: this.radius };
+  }
+};
+
+// 탈출구 (Goal)
+const goal = {
+  x: 840,
+  y: 250,
+  w: 44,
+  h: 120,
+  getPolygon() {
+    return createRectPolygon(this.x, this.y, this.w, this.h, 0);
+  },
+  getAABB() {
+    return {
+      minX: this.x - this.w / 2,
+      maxX: this.x + this.w / 2,
+      minY: this.y - this.h / 2,
+      maxY: this.y + this.h / 2
+    };
+  },
+  getCircle() {
+    return { x: this.x, y: this.y, r: 32 };
+  }
+};
+
+// 도형 유틸리티: 회전 사각형 정점 생성
+function createRectPolygon(cx, cy, w, h, angle) {
+  const hw = w / 2;
+  const hh = h / 2;
+  const corners = [
+    { x: -hw, y: -hh },
+    { x: hw, y: -hh },
+    { x: hw, y: hh },
+    { x: -hw, y: hh }
+  ];
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return corners.map(p => ({
+    x: cx + (p.x * cos - p.y * sin),
+    y: cy + (p.x * sin + p.y * cos)
+  }));
+}
+
+// 도형 유틸리티: 정다각형 정점 생성 (삼각형 가시, 원 근사 등)
+function createRegularPolygon(cx, cy, radius, sides, angle) {
+  const pts = [];
+  for (let i = 0; i < sides; i++) {
+    const a = angle + (i * 2 * Math.PI) / sides;
+    pts.push({
+      x: cx + Math.cos(a) * radius,
+      y: cy + Math.sin(a) * radius
+    });
+  }
+  return pts;
+}
+
+// 다각형 정점들로부터 AABB 계산 (회전 시 커지는 AABB 시각화용)
+function polygonToAABB(poly) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const p of poly) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return { minX, maxX, minY, maxY };
+}
+
+// 함정(장애물) 목록 구성
+let traps = [];
+
+function initTraps() {
+  traps = [
+    // 1. 회전하는 긴 레이저 막대 (AABB일 때 빈 공간이 엄청나게 커짐)
+    {
+      type: 'ROTATING_BAR',
+      x: 230,
+      y: 250,
+      w: 18,
+      h: 210,
+      angle: 0.4,
+      rotSpeed: 1.4,
+      circleR: 75, // 원 충돌 시 대표 반지름
+      update(dt) {
+        this.angle += this.rotSpeed * dt;
+      },
+      getPolygon() {
+        return createRectPolygon(this.x, this.y, this.w, this.h, this.angle);
+      },
+      getAABB() {
+        return polygonToAABB(this.getPolygon());
+      },
+      getCircle() {
+        return { x: this.x, y: this.y, r: this.circleR };
+      }
+    },
+    // 2. 위아래로 왕복하는 삼각형 가시 함정 (위)
+    {
+      type: 'SPIKE_TRIANGLE',
+      x: 410,
+      y: 130,
+      baseY: 130,
+      radius: 34,
+      angle: Math.PI / 2,
+      time: 0,
+      update(dt) {
+        this.time += dt * 2.5;
+        this.y = this.baseY + Math.sin(this.time) * 65;
+      },
+      getPolygon() {
+        return createRegularPolygon(this.x, this.y, this.radius, 3, this.angle);
+      },
+      getAABB() {
+        return polygonToAABB(this.getPolygon());
+      },
+      getCircle() {
+        return { x: this.x, y: this.y, r: this.radius * 0.85 };
+      }
+    },
+    // 3. 위아래로 왕복하는 삼각형 가시 함정 (아래)
+    {
+      type: 'SPIKE_TRIANGLE',
+      x: 410,
+      y: 370,
+      baseY: 370,
+      radius: 34,
+      angle: -Math.PI / 2,
+      time: Math.PI,
+      update(dt) {
+        this.time += dt * 2.5;
+        this.y = this.baseY + Math.sin(this.time) * 65;
+      },
+      getPolygon() {
+        return createRegularPolygon(this.x, this.y, this.radius, 3, this.angle);
+      },
+      getAABB() {
+        return polygonToAABB(this.getPolygon());
+      },
+      getCircle() {
+        return { x: this.x, y: this.y, r: this.radius * 0.85 };
+      }
+    },
+    // 4. 회전하는 톱니바퀴 (원형에 가까워 원 충돌과 SAT가 잘 맞음)
+    {
+      type: 'SAW',
+      x: 560,
+      y: 150,
+      radius: 38,
+      angle: 0,
+      rotSpeed: -3.0,
+      update(dt) {
+        this.angle += this.rotSpeed * dt;
+      },
+      getPolygon() {
+        // 12각형으로 톱니 외곽 근사
+        return createRegularPolygon(this.x, this.y, this.radius, 12, this.angle);
+      },
+      getAABB() {
+        return polygonToAABB(this.getPolygon());
+      },
+      getCircle() {
+        return { x: this.x, y: this.y, r: this.radius };
+      }
+    },
+    // 5. 두 번째 회전 톱니바퀴
+    {
+      type: 'SAW',
+      x: 560,
+      y: 350,
+      radius: 38,
+      angle: 0.5,
+      rotSpeed: 3.0,
+      update(dt) {
+        this.angle += this.rotSpeed * dt;
+      },
+      getPolygon() {
+        return createRegularPolygon(this.x, this.y, this.radius, 12, this.angle);
+      },
+      getAABB() {
+        return polygonToAABB(this.getPolygon());
+      },
+      getCircle() {
+        return { x: this.x, y: this.y, r: this.radius };
+      }
+    },
+    // 6. 탈출구 앞 고속 회전 프로펠러 막대
+    {
+      type: 'ROTATING_BAR',
+      x: 720,
+      y: 250,
+      w: 16,
+      h: 230,
+      angle: 0,
+      rotSpeed: -2.1,
+      circleR: 80,
+      update(dt) {
+        this.angle += this.rotSpeed * dt;
+      },
+      getPolygon() {
+        return createRectPolygon(this.x, this.y, this.w, this.h, this.angle);
+      },
+      getAABB() {
+        return polygonToAABB(this.getPolygon());
+      },
+      getCircle() {
+        return { x: this.x, y: this.y, r: this.circleR };
+      }
+    }
+  ];
+}
+
+// ==========================================
+// 3가지 핵심 충돌 감지 알고리즘 구현부
+// ==========================================
+
+// 1. AABB 충돌 (Axis-Aligned Bounding Box)
+function checkAABB(boxA, boxB) {
+  return (
+    boxA.minX <= boxB.maxX &&
+    boxA.maxX >= boxB.minX &&
+    boxA.minY <= boxB.maxY &&
+    boxA.maxY >= boxB.minY
+  );
+}
+
+// 2. 원 충돌 (Circle Collision)
+function checkCircle(cA, cB) {
+  const dx = cA.x - cB.x;
+  const dy = cA.y - cB.y;
+  const distSq = dx * dx + dy * dy;
+  const radSum = cA.r + cB.r;
+  return distSq <= radSum * radSum;
+}
+
+// 3. SAT 충돌 (Separating Axis Theorem - 분리축 이론)
+function getAxes(poly) {
+  const axes = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p1 = poly[i];
+    const p2 = poly[(i + 1) % poly.length];
+    const edgeX = p2.x - p1.x;
+    const edgeY = p2.y - p1.y;
+    // 법선 벡터 (수직 축)
+    const len = Math.hypot(edgeX, edgeY);
+    if (len > 0) {
+      axes.push({ x: -edgeY / len, y: edgeX / len });
+    }
+  }
+  return axes;
+}
+
+function projectPolygon(poly, axis) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const p of poly) {
+    const proj = p.x * axis.x + p.y * axis.y;
+    if (proj < min) min = proj;
+    if (proj > max) max = proj;
+  }
+  return { min, max };
+}
+
+function checkSAT(polyA, polyB) {
+  const axes = [...getAxes(polyA), ...getAxes(polyB)];
+  for (const axis of axes) {
+    const projA = projectPolygon(polyA, axis);
+    const projB = projectPolygon(polyB, axis);
+    // 한 축이라도 투영 구간이 분리되어 있으면 충돌하지 않음
+    if (projA.max < projB.min || projB.max < projA.min) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// 통합 충돌 검사 함수 (현재 선택된 모드에 따라 분기)
+function isColliding(objA, objB) {
+  if (collisionMode === 'AABB') {
+    return checkAABB(objA.getAABB(), objB.getAABB());
+  } else if (collisionMode === 'CIRCLE') {
+    return checkCircle(objA.getCircle(), objB.getCircle());
+  } else if (collisionMode === 'SAT') {
+    return checkSAT(objA.getPolygon(), objB.getPolygon());
+  }
+  return false;
+}
+
+// ==========================================
+// 게임 루프 및 렌더링
+// ==========================================
+
+function resetPlayer() {
+  player.x = 60;
+  player.y = 250;
+  gameState = 'PLAYING';
+}
+
+function resetGame() {
+  deathCount = 0;
+  document.getElementById('death-counter').textContent = `충돌(실패) 횟수: ${deathCount}회`;
+  initTraps();
+  resetPlayer();
+}
+
+function update(dt) {
+  // 함정은 항상 움직임
+  for (const trap of traps) {
+    trap.update(dt);
+  }
+
+  if (gameState !== 'PLAYING') {
+    stateTimer -= dt;
+    if (stateTimer <= 0) {
+      resetPlayer();
+    }
+    return;
+  }
+
+  // 플레이어 이동 처리
+  let vx = 0;
+  let vy = 0;
+  if (keys['ArrowUp'] || keys['KeyW']) vy -= 1;
+  if (keys['ArrowDown'] || keys['KeyS']) vy += 1;
+  if (keys['ArrowLeft'] || keys['KeyA']) vx -= 1;
+  if (keys['ArrowRight'] || keys['KeyD']) vx += 1;
+
+  if (vx !== 0 || vy !== 0) {
+    const len = Math.hypot(vx, vy);
+    vx /= len;
+    vy /= len;
+    player.x += vx * player.speed * dt;
+    player.y += vy * player.speed * dt;
+  }
+
+  // 화면 경계 제한
+  const half = player.size / 2;
+  player.x = Math.max(half + 10, Math.min(canvas.width - half - 10, player.x));
+  player.y = Math.max(half + 10, Math.min(canvas.height - half - 10, player.y));
+
+  // 함정 충돌 검사
+  for (const trap of traps) {
+    if (isColliding(player, trap)) {
+      gameState = 'DEAD';
+      stateTimer = 0.7;
+      deathCount++;
+      document.getElementById('death-counter').textContent = `충돌(실패) 횟수: ${deathCount}회`;
+      return;
+    }
+  }
+
+  // 탈출구 도달 검사
+  if (isColliding(player, goal)) {
+    gameState = 'WIN';
+    stateTimer = 1.4;
+  }
+}
+
+function drawHitbox(obj, isCollidingNow) {
+  if (!showHitbox) return;
+
+  ctx.save();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = isCollidingNow ? '#ef4444' : '#fbbf24';
+  ctx.fillStyle = isCollidingNow ? 'rgba(239, 68, 68, 0.25)' : 'rgba(251, 191, 36, 0.12)';
+
+  if (collisionMode === 'AABB') {
+    const box = obj.getAABB();
+    ctx.setLineDash([5, 3]);
+    ctx.strokeRect(box.minX, box.minY, box.maxX - box.minX, box.maxY - box.minY);
+    ctx.fillRect(box.minX, box.minY, box.maxX - box.minX, box.maxY - box.minY);
+  } else if (collisionMode === 'CIRCLE') {
+    const c = obj.getCircle();
+    ctx.setLineDash([5, 3]);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (collisionMode === 'SAT') {
+    const poly = obj.getPolygon();
+    ctx.beginPath();
+    poly.forEach((p, idx) => {
+      if (idx === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 배경 격자 그리기
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < canvas.width; x += 40) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, canvas.height);
+    ctx.stroke();
+  }
+  for (let y = 0; y < canvas.height; y += 40) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(canvas.width, y);
+    ctx.stroke();
+  }
+
+  // 시작 구역 표시
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+  ctx.fillRect(10, 10, 100, canvas.height - 20);
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = 'bold 12px sans-serif';
+  ctx.fillText('START', 40, 30);
+
+  // 탈출구(GOAL) 그리기
+  ctx.fillStyle = '#10b981';
+  ctx.fillRect(goal.x - goal.w / 2, goal.y - goal.h / 2, goal.w, goal.h);
+  ctx.strokeStyle = '#6ee7b7';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(goal.x - goal.w / 2, goal.y - goal.h / 2, goal.w, goal.h);
+  ctx.fillStyle = '#064e3b';
+  ctx.font = 'bold 13px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('GOAL', goal.x, goal.y + 4);
+  ctx.textAlign = 'left';
+  drawHitbox(goal, isColliding(player, goal));
+
+  // 함정들 그리기
+  for (const trap of traps) {
+    const hit = isColliding(player, trap);
+    ctx.save();
+    if (trap.type === 'ROTATING_BAR') {
+      ctx.translate(trap.x, trap.y);
+      ctx.rotate(trap.angle);
+      ctx.fillStyle = '#f43f5e';
+      ctx.fillRect(-trap.w / 2, -trap.h / 2, trap.w, trap.h);
+      ctx.strokeStyle = '#fda4af';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(-trap.w / 2, -trap.h / 2, trap.w, trap.h);
+      // 중심축 점
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (trap.type === 'SPIKE_TRIANGLE') {
+      const poly = trap.getPolygon();
+      ctx.fillStyle = '#f97316';
+      ctx.strokeStyle = '#fdba74';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      poly.forEach((p, idx) => {
+        if (idx === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (trap.type === 'SAW') {
+      ctx.translate(trap.x, trap.y);
+      ctx.rotate(trap.angle);
+      const teeth = 12;
+      ctx.fillStyle = '#e11d48';
+      ctx.beginPath();
+      for (let i = 0; i < teeth * 2; i++) {
+        const r = i % 2 === 0 ? trap.radius : trap.radius * 0.75;
+        const a = (i * Math.PI) / teeth;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 현재 선택된 알고리즘의 히트박스 시각화
+    drawHitbox(trap, hit);
+  }
+
+  // 플레이어 그리기
+  const pPoly = player.getPolygon();
+  ctx.fillStyle = gameState === 'DEAD' ? '#ef4444' : '#38bdf8';
+  ctx.strokeStyle = '#e0f2fe';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  pPoly.forEach((p, idx) => {
+    if (idx === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  });
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  drawHitbox(player, gameState === 'DEAD');
+
+  // 상태 메시지 오버레이
+  if (gameState === 'DEAD') {
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 36px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`충돌 감지! (${collisionMode} 방식)`, canvas.width / 2, canvas.height / 2);
+    ctx.textAlign = 'left';
+  } else if (gameState === 'WIN') {
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.25)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 36px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`탈출 성공! (${collisionMode} 방식 클리어)`, canvas.width / 2, canvas.height / 2);
+    ctx.textAlign = 'left';
+  }
+}
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// 초기화 및 실행
+initTraps();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

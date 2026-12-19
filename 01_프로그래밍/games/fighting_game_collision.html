@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2D 격투 게임 충돌 판정 실습 (Hitbox & Hurtbox / AABB vs SAT)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background-color: #090d16;
+      color: #f8fafc;
+      font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 14px;
+    }
+    .header {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+    .header h1 {
+      font-size: 1.45rem;
+      color: #38bdf8;
+      margin-bottom: 4px;
+    }
+    .header p {
+      font-size: 0.88rem;
+      color: #94a3b8;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: center;
+      background: #131c2e;
+      padding: 10px 16px;
+      border-radius: 10px;
+      margin-bottom: 10px;
+      border: 1px solid #263449;
+      max-width: 960px;
+      width: 100%;
+    }
+    .btn-group {
+      display: flex;
+      gap: 6px;
+    }
+    button {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      padding: 7px 13px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+    button:hover {
+      background: #334155;
+    }
+    button.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+    }
+    .toggle-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.88rem;
+      cursor: pointer;
+      user-select: none;
+      padding: 5px 10px;
+      background: #0f172a;
+      border-radius: 6px;
+      border: 1px solid #334155;
+    }
+    .canvas-wrapper {
+      position: relative;
+      border: 2px solid #334155;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+    }
+    canvas {
+      display: block;
+      background: #0b1120;
+    }
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      max-width: 960px;
+      width: 100%;
+      margin-top: 10px;
+    }
+    .card {
+      background: #131c2e;
+      border: 1px solid #263449;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: #cbd5e1;
+    }
+    .card h3 {
+      font-size: 0.92rem;
+      margin-bottom: 4px;
+      color: #f8fafc;
+    }
+    .p1-title { color: #38bdf8 !important; }
+    .p2-title { color: #fb7185 !important; }
+    .legend {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: #131c2e;
+      border: 1px solid #263449;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 0.83rem;
+    }
+    .legend-items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .dot {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border-radius: 2px;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+    .key {
+      display: inline-block;
+      background: #1e293b;
+      border: 1px solid #475569;
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-family: monospace;
+      font-size: 0.82rem;
+      color: #f8fafc;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>2D 대전 격투 게임 충돌 판정 실습 (Hitbox &amp; Hurtbox)</h1>
+    <p>격투 게임의 핵심인 <strong>피격 판정(Hurtbox)</strong>, <strong>공격 판정(Hitbox)</strong>, <strong>밀어내기(Pushbox)</strong>와 <strong>AABB vs SAT</strong> 차이를 체험하세요.</p>
+  </div>
+
+  <div class="controls">
+    <span>판정 알고리즘:</span>
+    <div class="btn-group">
+      <button id="btn-aabb" class="active" onclick="setCollisionMode('AABB')">1. AABB 충돌 (직사각형)</button>
+      <button id="btn-sat" onclick="setCollisionMode('SAT')">2. SAT 충돌 (회전 다각형 정밀판정)</button>
+    </div>
+    <span>상대(2P) 모드:</span>
+    <div class="btn-group">
+      <button id="btn-ai" class="active" onclick="setOpponentMode('AI')">AI 대전</button>
+      <button id="btn-p2" onclick="setOpponentMode('2P')">2인용 로컬</button>
+      <button id="btn-dummy" onclick="setOpponentMode('DUMMY')">샌드백(고정)</button>
+    </div>
+    <label class="toggle-label">
+      <input type="checkbox" id="chk-boxes" checked onchange="toggleBoxes()" />
+      판정 박스 표시 (H)
+    </label>
+    <button onclick="resetMatch()">라운드 리셋 (R)</button>
+  </div>
+
+  <div class="canvas-wrapper">
+    <canvas id="gameCanvas" width="960" height="480"></canvas>
+  </div>
+
+  <div class="bottom-grid">
+    <div class="card">
+      <h3 class="p1-title">1P (블루 파이터) 조작법</h3>
+      <p>
+        이동/점프: <span class="key">W</span> <span class="key">A</span> <span class="key">S</span> <span class="key">D</span> (앉기: <span class="key">S</span>) &nbsp;|&nbsp;
+        가드: 뒤로 걷기 (<span class="key">A</span> 또는 <span class="key">D</span>)<br/>
+        약펀치(빠름): <span class="key">J</span> &nbsp;|&nbsp;
+        회전 하이킥(SAT 체감용): <span class="key">K</span> &nbsp;|&nbsp;
+        장풍(원형 투사체): <span class="key">L</span>
+      </p>
+    </div>
+    <div class="card">
+      <h3 class="p2-title">2P (레드 파이터) 조작법 (2인용 모드 시)</h3>
+      <p>
+        이동/점프: <span class="key">↑</span> <span class="key">←</span> <span class="key">↓</span> <span class="key">→</span> (앉기: <span class="key">↓</span>) &nbsp;|&nbsp;
+        가드: 뒤로 걷기<br/>
+        약펀치: <span class="key">1</span> &nbsp;|&nbsp;
+        회전 하이킥: <span class="key">2</span> &nbsp;|&nbsp;
+        장풍: <span class="key">3</span> (숫자패드 또는 상단 숫자키)
+      </p>
+    </div>
+    <div class="legend">
+      <div class="legend-items">
+        <span><span class="dot" style="background: rgba(56, 189, 248, 0.45); border: 1.5px solid #38bdf8;"></span>Hurtbox (피격 판정: 맞으면 데미지)</span>
+        <span><span class="dot" style="background: rgba(239, 68, 68, 0.55); border: 1.5px solid #ef4444;"></span>Hitbox (공격 판정: 타격 발생)</span>
+        <span><span class="dot" style="background: rgba(250, 204, 21, 0.35); border: 1.5px dashed #facc15;"></span>Pushbox (캐릭터 겹침 방지 충돌)</span>
+      </div>
+      <div id="mode-tip" style="color: #38bdf8; font-weight: bold;">
+        현재: AABB 모드 (대각선 킥 공격 시 사각형 경계로 인해 헛방이 맞을 수 있음)
+      </div>
+    </div>
+  </div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const GROUND_Y = 415;
+const GRAVITY = 1850;
+
+let collisionMode = 'AABB'; // 'AABB' | 'SAT'
+let opponentMode = 'AI';    // 'AI' | '2P' | 'DUMMY'
+let showBoxes = true;
+let hitstopTimer = 0;       // 타격감(역경직) 타이머
+let screenShake = 0;
+let roundOver = false;
+let winnerText = '';
+
+const keys = {};
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (e.code === 'KeyH') {
+    const chk = document.getElementById('chk-boxes');
+    chk.checked = !chk.checked;
+    toggleBoxes();
+  }
+  if (e.code === 'KeyR') resetMatch();
+});
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+});
+
+function toggleBoxes() {
+  showBoxes = document.getElementById('chk-boxes').checked;
+}
+
+function setCollisionMode(mode) {
+  collisionMode = mode;
+  document.getElementById('btn-aabb').classList.toggle('active', mode === 'AABB');
+  document.getElementById('btn-sat').classList.toggle('active', mode === 'SAT');
+  const tip = document.getElementById('mode-tip');
+  if (mode === 'AABB') {
+    tip.textContent = '현재: AABB 모드 (대각선 하이킥 시 회전한 다리를 감싸는 큰 사각형으로 판정)';
+    tip.style.color = '#fbbf24';
+  } else {
+    tip.textContent = '현재: SAT 모드 (회전한 발차기 다각형 각도 그대로 정밀 충돌 판정)';
+    tip.style.color = '#a78bfa';
+  }
+}
+
+function setOpponentMode(mode) {
+  opponentMode = mode;
+  document.getElementById('btn-ai').classList.toggle('active', mode === 'AI');
+  document.getElementById('btn-p2').classList.toggle('active', mode === '2P');
+  document.getElementById('btn-dummy').classList.toggle('active', mode === 'DUMMY');
+}
+
+// ==========================================
+// 기하학 및 충돌 알고리즘 (AABB / Circle / SAT)
+// ==========================================
+
+// 회전된 사각형의 4개 꼭짓점 반환
+function createRotatedRect(cx, cy, w, h, angle) {
+  const hw = w / 2;
+  const hh = h / 2;
+  const pts = [
+    { x: -hw, y: -hh },
+    { x: hw, y: -hh },
+    { x: hw, y: hh },
+    { x: -hw, y: hh }
+  ];
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return pts.map(p => ({
+    x: cx + (p.x * cos - p.y * sin),
+    y: cy + (p.x * sin + p.y * cos)
+  }));
+}
+
+// 다각형 정점들을 감싸는 AABB 계산
+function polyToAABB(poly) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const p of poly) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return { minX, maxX, minY, maxY };
+}
+
+// 1. AABB vs AABB
+function checkAABB(a, b) {
+  return (
+    a.minX <= b.maxX &&
+    a.maxX >= b.minX &&
+    a.minY <= b.maxY &&
+    a.maxY >= b.minY
+  );
+}
+
+// 2. SAT (Separating Axis Theorem) 다각형 vs 다각형
+function getAxes(poly) {
+  const axes = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p1 = poly[i];
+    const p2 = poly[(i + 1) % poly.length];
+    const ex = p2.x - p1.x;
+    const ey = p2.y - p1.y;
+    const len = Math.hypot(ex, ey);
+    if (len > 0) axes.push({ x: -ey / len, y: ex / len });
+  }
+  return axes;
+}
+
+function projectPoly(poly, axis) {
+  let min = Infinity, max = -Infinity;
+  for (const p of poly) {
+    const d = p.x * axis.x + p.y * axis.y;
+    if (d < min) min = d;
+    if (d > max) max = d;
+  }
+  return { min, max };
+}
+
+function checkSAT(polyA, polyB) {
+  const axes = [...getAxes(polyA), ...getAxes(polyB)];
+  for (const axis of axes) {
+    const pA = projectPoly(polyA, axis);
+    const pB = projectPoly(polyB, axis);
+    if (pA.max < pB.min || pB.max < pA.min) return false;
+  }
+  return true;
+}
+
+// 3. 원(투사체) vs 다각형(Hurtbox) 충돌
+function checkCircleVsPoly(circle, poly) {
+  if (collisionMode === 'AABB') {
+    const cBox = {
+      minX: circle.x - circle.r,
+      maxX: circle.x + circle.r,
+      minY: circle.y - circle.r,
+      maxY: circle.y + circle.r
+    };
+    return checkAABB(cBox, polyToAABB(poly));
+  }
+  // SAT 방식: 다각형의 각 변의 법선 + 원 중심에서 가장 가까운 꼭짓점 방향 축 검사
+  const axes = getAxes(poly);
+  let closestDist = Infinity;
+  let closestPt = poly[0];
+  for (const p of poly) {
+    const d = Math.hypot(p.x - circle.x, p.y - circle.y);
+    if (d < closestDist) {
+      closestDist = d;
+      closestPt = p;
+    }
+  }
+  const dx = closestPt.x - circle.x;
+  const dy = closestPt.y - circle.y;
+  const len = Math.hypot(dx, dy);
+  if (len > 0) axes.push({ x: dx / len, y: dy / len });
+
+  for (const axis of axes) {
+    const pPoly = projectPoly(poly, axis);
+    const cProj = circle.x * axis.x + circle.y * axis.y;
+    const pCircle = { min: cProj - circle.r, max: cProj + circle.r };
+    if (pPoly.max < pCircle.min || pCircle.max < pPoly.min) return false;
+  }
+  return true;
+}
+
+// 두 다각형 간 통합 판정 함수
+function testPolygonCollision(polyA, polyB) {
+  if (collisionMode === 'AABB') {
+    return checkAABB(polyToAABB(polyA), polyToAABB(polyB));
+  }
+  return checkSAT(polyA, polyB);
+}
+
+// ==========================================
+// 파이터(캐릭터) 및 투사체, 이펙트 클래스
+// ==========================================
+
+let projectiles = [];
+let particles = [];
+let floatingTexts = [];
+
+function spawnHitEffect(x, y, color, text) {
+  for (let i = 0; i < 14; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 120 + Math.random() * 260;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 0.35 + Math.random() * 0.2,
+      maxLife: 0.55,
+      color,
+      size: 3 + Math.random() * 4
+    });
+  }
+  floatingTexts.push({
+    x, y: y - 20,
+    text,
+    color,
+    life: 0.7
+  });
+}
+
+class Fighter {
+  constructor(id, x, color, accentColor, facing) {
+    this.id = id;
+    this.x = x;
+    this.y = GROUND_Y;
+    this.vx = 0;
+    this.vy = 0;
+    this.color = color;
+    this.accentColor = accentColor;
+    this.facing = facing; // 1: 오른쪽, -1: 왼쪽
+
+    this.maxHp = 100;
+    this.hp = 100;
+    this.width = 48;
+    this.standHeight = 115;
+    this.crouchHeight = 72;
+
+    this.isGrounded = true;
+    this.isCrouching = false;
+    this.isBlocking = false;
+
+    // 공격 및 상태 머신: 'IDLE' | 'WALK' | 'JUMP' | 'CROUCH' | 'ATTACK' | 'HITSTUN' | 'BLOCKSTUN'
+    this.state = 'IDLE';
+    this.stateTimer = 0;
+
+    // 현재 공격 데이터
+    this.currentAttack = null;
+    this.attackElapsed = 0;
+    this.hasHitThisAttack = false;
+    this.fireballCooldown = 0;
+
+    // AI 제어용 타이머
+    this.aiDecisionTimer = 0;
+    this.aiAction = 'IDLE';
+  }
+
+  get currentHeight() {
+    return this.isCrouching ? this.crouchHeight : this.standHeight;
+  }
+
+  // 1. Pushbox (캐릭터끼리 겹치지 않게 밀어내는 몸통 박스)
+  getPushbox() {
+    const w = 42;
+    const h = this.currentHeight * 0.85;
+    return {
+      minX: this.x - w / 2,
+      maxX: this.x + w / 2,
+      minY: this.y - h,
+      maxY: this.y
+    };
+  }
+
+  // 2. Hurtbox (피격 판정 다각형 - 머리 + 몸통)
+  getHurtboxes() {
+    const boxes = [];
+    if (this.isCrouching) {
+      // 앉았을 때 낮아진 피격 판정
+      boxes.push(createRotatedRect(this.x, this.y - 36, 52, 72, 0));
+    } else {
+      // 몸통 Hurtbox
+      boxes.push(createRotatedRect(this.x, this.y - 45, 46, 90, 0));
+      // 머리 Hurtbox (점프하거나 공격 시 약간 앞으로 기울어짐)
+      const headOffsetX = this.state === 'ATTACK' ? this.facing * 8 : 0;
+      boxes.push(createRotatedRect(this.x + headOffsetX, this.y - 102, 32, 30, 0));
+    }
+    return boxes;
+  }
+
+  // 3. Hitbox (공격 판정 다각형 - 공격의 '발동(Active)' 프레임에만 생성!)
+  getActiveHitbox() {
+    if (this.state !== 'ATTACK' || !this.currentAttack) return null;
+    const atk = this.currentAttack;
+    // 선딜레이(startup) 이후 ~ 발동(active) 구간에만 히트박스 활성화
+    if (this.attackElapsed < atk.startup || this.attackElapsed > atk.startup + atk.active) {
+      return null;
+    }
+
+    if (atk.name === 'PUNCH') {
+      const hx = this.x + this.facing * 52;
+      const hy = this.y - (this.isCrouching ? 45 : 78);
+      return createRotatedRect(hx, hy, 48, 22, 0);
+    } else if (atk.name === 'KICK') {
+      // 대각선 위로 뻗는 회전 하이킥! (AABB vs SAT 차이가 극명하게 드러나는 공격)
+      const hx = this.x + this.facing * 58;
+      const hy = this.y - (this.isCrouching ? 55 : 88);
+      const angle = this.facing * -0.58; // 약 33도 대각선 각도
+      return createRotatedRect(hx, hy, 78, 24, angle);
+    }
+    return null;
+  }
+
+  startAttack(type) {
+    if (this.state === 'HITSTUN' || this.state === 'BLOCKSTUN' || this.state === 'ATTACK') return;
+
+    if (type === 'FIREBALL') {
+      if (this.fireballCooldown > 0) return;
+      this.state = 'ATTACK';
+      this.currentAttack = { name: 'FIREBALL', startup: 0.12, active: 0.05, recovery: 0.25, damage: 10, hitstun: 0.28 };
+      this.attackElapsed = 0;
+      this.hasHitThisAttack = false;
+      this.fireballCooldown = 1.1;
+      return;
+    }
+
+    if (type === 'PUNCH') {
+      this.state = 'ATTACK';
+      this.currentAttack = { name: 'PUNCH', startup: 0.07, active: 0.11, recovery: 0.16, damage: 8, hitstun: 0.24, knockback: 180 };
+      this.attackElapsed = 0;
+      this.hasHitThisAttack = false;
+    } else if (type === 'KICK') {
+      this.state = 'ATTACK';
+      this.currentAttack = { name: 'KICK', startup: 0.14, active: 0.16, recovery: 0.26, damage: 15, hitstun: 0.36, knockback: 310 };
+      this.attackElapsed = 0;
+      this.hasHitThisAttack = false;
+    }
+  }
+
+  update(dt, opponent) {
+    if (this.fireballCooldown > 0) this.fireballCooldown -= dt;
+
+    // 경직 상태 처리
+    if (this.state === 'HITSTUN' || this.state === 'BLOCKSTUN') {
+      this.stateTimer -= dt;
+      if (this.stateTimer <= 0) {
+        this.state = 'IDLE';
+      }
+    }
+
+    // 공격 프레임 진행 처리
+    if (this.state === 'ATTACK' && this.currentAttack) {
+      const prevElapsed = this.attackElapsed;
+      this.attackElapsed += dt;
+
+      // 장풍 발사 타이밍
+      if (this.currentAttack.name === 'FIREBALL' && prevElapsed < this.currentAttack.startup && this.attackElapsed >= this.currentAttack.startup) {
+        projectiles.push({
+          ownerId: this.id,
+          x: this.x + this.facing * 45,
+          y: this.y - (this.isCrouching ? 42 : 72),
+          vx: this.facing * 440,
+          r: 18,
+          damage: 11,
+          color: this.accentColor
+        });
+      }
+
+      const totalDuration = this.currentAttack.startup + this.currentAttack.active + this.currentAttack.recovery;
+      if (this.attackElapsed >= totalDuration) {
+        this.state = 'IDLE';
+        this.currentAttack = null;
+      }
+    }
+
+    // 지상에서는 항상 상대를 바라봄 (공격/경직 중 제외)
+    if (this.isGrounded && (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'CROUCH')) {
+      this.facing = opponent.x >= this.x ? 1 : -1;
+    }
+
+    // 입력 처리 (1P / 2P / AI / DUMMY)
+    this.handleControl(dt, opponent);
+
+    // 물리 이동 및 중력 적용
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+
+    // 마찰력
+    if (this.isGrounded && this.state !== 'WALK') {
+      this.vx *= Math.pow(0.001, dt);
+      if (Math.abs(this.vx) < 5) this.vx = 0;
+    }
+
+    if (!this.isGrounded) {
+      this.vy += GRAVITY * dt;
+      if (this.y >= GROUND_Y) {
+        this.y = GROUND_Y;
+        this.vy = 0;
+        this.isGrounded = true;
+        if (this.state === 'JUMP') this.state = 'IDLE';
+      }
+    }
+
+    // 화면 좌우 벽 제한
+    this.x = Math.max(40, Math.min(canvas.width - 40, this.x));
+  }
+
+  handleControl(dt, opponent) {
+    if (roundOver) {
+      this.vx = 0;
+      this.isBlocking = false;
+      return;
+    }
+
+    const canAct = (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'CROUCH' || this.state === 'JUMP');
+    if (!canAct) {
+      this.isBlocking = false;
+      return;
+    }
+
+    let left = false, right = false, up = false, down = false;
+    let punch = false, kick = false, fireball = false;
+
+    if (this.id === 1) {
+      left = keys['KeyA'];
+      right = keys['KeyD'];
+      up = keys['KeyW'];
+      down = keys['KeyS'];
+      punch = keys['KeyJ'];
+      kick = keys['KeyK'];
+      fireball = keys['KeyL'];
+    } else {
+      if (opponentMode === '2P') {
+        left = keys['ArrowLeft'];
+        right = keys['ArrowRight'];
+        up = keys['ArrowUp'];
+        down = keys['ArrowDown'];
+        punch = keys['Digit1'] || keys['Numpad1'];
+        kick = keys['Digit2'] || keys['Numpad2'];
+        fireball = keys['Digit3'] || keys['Numpad3'];
+      } else if (opponentMode === 'AI') {
+        const ai = this.computeAI(dt, opponent);
+        left = ai.left; right = ai.right; up = ai.up; down = ai.down;
+        punch = ai.punch; kick = ai.kick; fireball = ai.fireball;
+      }
+      // DUMMY 모드일 때는 아무 입력 없음
+    }
+
+    // 앉기
+    this.isCrouching = this.isGrounded && down;
+
+    // 가드 판정 (상대 반대 방향 키를 누르고 있을 때)
+    const holdingBack = (this.facing === 1 && left) || (this.facing === -1 && right);
+    this.isBlocking = this.isGrounded && holdingBack;
+
+    // 좌우 이동
+    const walkSpeed = this.isBlocking ? 170 : 250;
+    if (this.isGrounded && !this.isCrouching) {
+      if (left && !right) {
+        this.vx = -walkSpeed;
+        this.state = 'WALK';
+      } else if (right && !left) {
+        this.vx = walkSpeed;
+        this.state = 'WALK';
+      } else {
+        this.vx = 0;
+        this.state = 'IDLE';
+      }
+    } else if (this.isCrouching) {
+      this.vx = 0;
+      this.state = 'CROUCH';
+    }
+
+    // 점프
+    if (up && this.isGrounded && !this.isCrouching) {
+      this.vy = -680;
+      this.isGrounded = false;
+      this.state = 'JUMP';
+    }
+
+    // 공격 실행
+    if (punch) this.startAttack('PUNCH');
+    else if (kick) this.startAttack('KICK');
+    else if (fireball) this.startAttack('FIREBALL');
+  }
+
+  computeAI(dt, opponent) {
+    this.aiDecisionTimer -= dt;
+    const dist = Math.abs(opponent.x - this.x);
+
+    if (this.aiDecisionTimer <= 0) {
+      this.aiDecisionTimer = 0.18 + Math.random() * 0.15;
+      const r = Math.random();
+
+      if (opponent.state === 'ATTACK' && dist < 130 && r < 0.65) {
+        this.aiAction = 'BLOCK';
+      } else if (dist > 260) {
+        this.aiAction = r < 0.35 ? 'FIREBALL' : 'APPROACH';
+      } else if (dist > 105) {
+        this.aiAction = r < 0.55 ? 'APPROACH' : (r < 0.8 ? 'KICK' : 'RETREAT');
+      } else {
+        if (r < 0.4) this.aiAction = 'PUNCH';
+        else if (r < 0.72) this.aiAction = 'KICK';
+        else if (r < 0.88) this.aiAction = 'BLOCK';
+        else this.aiAction = 'JUMP_BACK';
+      }
+    }
+
+    const res = { left: false, right: false, up: false, down: false, punch: false, kick: false, fireball: false };
+    if (this.aiAction === 'APPROACH') {
+      if (this.facing === 1) res.right = true; else res.left = true;
+    } else if (this.aiAction === 'RETREAT' || this.aiAction === 'BLOCK') {
+      if (this.facing === 1) res.left = true; else res.right = true;
+    } else if (this.aiAction === 'PUNCH') {
+      res.punch = true;
+      this.aiAction = 'BLOCK';
+    } else if (this.aiAction === 'KICK') {
+      res.kick = true;
+      this.aiAction = 'BLOCK';
+    } else if (this.aiAction === 'FIREBALL') {
+      res.fireball = true;
+      this.aiAction = 'APPROACH';
+    } else if (this.aiAction === 'JUMP_BACK') {
+      res.up = true;
+      if (this.facing === 1) res.left = true; else res.right = true;
+      this.aiAction = 'IDLE';
+    }
+    return res;
+  }
+
+  takeHit(damage, hitstun, knockback, attackerFacing, hitX, hitY) {
+    if (this.isBlocking && this.isGrounded) {
+      // 가드 성공 (칩 데미지 20%, 짧은 가드 경직)
+      const chip = Math.max(1, Math.round(damage * 0.2));
+      this.hp = Math.max(0, this.hp - chip);
+      this.state = 'BLOCKSTUN';
+      this.stateTimer = hitstun * 0.65;
+      this.vx = attackerFacing * (knockback * 0.7);
+      hitstopTimer = 0.045;
+      spawnHitEffect(hitX, hitY, '#38bdf8', 'GUARD!');
+    } else {
+      // 피격 성공
+      this.hp = Math.max(0, this.hp - damage);
+      this.state = 'HITSTUN';
+      this.stateTimer = hitstun;
+      this.vx = attackerFacing * knockback;
+      if (!this.isGrounded) this.vy = -220;
+      hitstopTimer = 0.075;
+      screenShake = 7;
+      spawnHitEffect(hitX, hitY, '#ef4444', `-${damage} HIT!`);
+    }
+
+    if (this.hp <= 0 && !roundOver) {
+      roundOver = true;
+      winnerText = this.id === 1 ? '2P (RED) K.O. WIN!' : '1P (BLUE) K.O. WIN!';
+    }
+  }
+}
+
+let p1, p2;
+
+function resetMatch() {
+  p1 = new Fighter(1, 260, '#0284c7', '#38bdf8', 1);
+  p2 = new Fighter(2, 700, '#e11d48', '#fb7185', -1);
+  projectiles = [];
+  particles = [];
+  floatingTexts = [];
+  roundOver = false;
+  winnerText = '';
+  hitstopTimer = 0;
+  screenShake = 0;
+}
+
+// ==========================================
+// 충돌 해결 시스템 (Pushbox -> Hitbox -> Projectile)
+// ==========================================
+
+function resolvePushboxes(f1, f2) {
+  const b1 = f1.getPushbox();
+  const b2 = f2.getPushbox();
+  if (checkAABB(b1, b2)) {
+    const overlapX = Math.min(b1.maxX, b2.maxX) - Math.max(b1.minX, b2.minX);
+    if (overlapX > 0) {
+      const push = overlapX / 2;
+      if (f1.x < f2.x) {
+        f1.x -= push;
+        f2.x += push;
+      } else {
+        f1.x += push;
+        f2.x -= push;
+      }
+    }
+  }
+}
+
+function resolveCombatCollisions(attacker, defender) {
+  if (attacker.hasHitThisAttack) return;
+  const hitbox = attacker.getActiveHitbox();
+  if (!hitbox) return;
+
+  const hurtboxes = defender.getHurtboxes();
+  for (const hbox of hurtboxes) {
+    if (testPolygonCollision(hitbox, hbox)) {
+      attacker.hasHitThisAttack = true;
+      const atk = attacker.currentAttack;
+      // 히트박스 중심 좌표 계산
+      const cx = hitbox.reduce((s, p) => s + p.x, 0) / hitbox.length;
+      const cy = hitbox.reduce((s, p) => s + p.y, 0) / hitbox.length;
+      defender.takeHit(atk.damage, atk.hitstun, atk.knockback, attacker.facing, cx, cy);
+      break;
+    }
+  }
+}
+
+function updateProjectiles(dt) {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const proj = projectiles[i];
+    proj.x += proj.vx * dt;
+
+    // 화면 밖 제거
+    if (proj.x < -40 || proj.x > canvas.width + 40) {
+      projectiles.splice(i, 1);
+      continue;
+    }
+
+    // 투사체끼리 상쇄 판정
+    let destroyed = false;
+    for (let j = i - 1; j >= 0; j--) {
+      const other = projectiles[j];
+      if (proj.ownerId !== other.ownerId) {
+        const dist = Math.hypot(proj.x - other.x, proj.y - other.y);
+        if (dist <= proj.r + other.r) {
+          spawnHitEffect((proj.x + other.x) / 2, (proj.y + other.y) / 2, '#facc15', 'CLASH!');
+          projectiles.splice(i, 1);
+          projectiles.splice(j, 1);
+          i--;
+          destroyed = true;
+          break;
+        }
+      }
+    }
+    if (destroyed) continue;
+
+    // 상대 피격 판정
+    const target = proj.ownerId === 1 ? p2 : p1;
+    const hurtboxes = target.getHurtboxes();
+    for (const hbox of hurtboxes) {
+      if (checkCircleVsPoly(proj, hbox)) {
+        const dir = proj.vx > 0 ? 1 : -1;
+        target.takeHit(proj.damage, 0.26, 200, dir, proj.x, proj.y);
+        projectiles.splice(i, 1);
+        break;
+      }
+    }
+  }
+}
+
+function update(dt) {
+  // 타격 역경직(Hitstop) 중에는 게임 로직 일시 정지하여 타격감 극대화
+  if (hitstopTimer > 0) {
+    hitstopTimer -= dt;
+    return;
+  }
+
+  if (screenShake > 0) {
+    screenShake = Math.max(0, screenShake - dt * 35);
+  }
+
+  p1.update(dt, p2);
+  p2.update(dt, p1);
+
+  // 1단계: 캐릭터 간 Pushbox 충돌 해결 (겹침 방지)
+  resolvePushboxes(p1, p2);
+
+  // 2단계: 근접 공격 Hitbox vs Hurtbox 충돌 판정
+  resolveCombatCollisions(p1, p2);
+  resolveCombatCollisions(p2, p1);
+
+  // 3단계: 투사체(원형) 충돌 판정
+  updateProjectiles(dt);
+
+  // 파티클 & 데미지 텍스트 업데이트
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.life -= dt;
+    if (pt.life <= 0) particles.splice(i, 1);
+  }
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    const ft = floatingTexts[i];
+    ft.y -= 45 * dt;
+    ft.life -= dt;
+    if (ft.life <= 0) floatingTexts.splice(i, 1);
+  }
+}
+
+// ==========================================
+// 렌더링 (캐릭터 아바타 + 판정 박스 디버그 시각화)
+// ==========================================
+
+function drawPolygon(poly, fillStyle, strokeStyle, lineWidth = 2, dashed = false) {
+  ctx.save();
+  if (dashed) ctx.setLineDash([5, 3]);
+  ctx.fillStyle = fillStyle;
+  ctx.strokeStyle = strokeStyle;
+  ctx.lineWidth = lineWidth;
+  ctx.beginPath();
+  poly.forEach((p, i) => {
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  });
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawFighter(f) {
+  ctx.save();
+
+  // 피격 시 흰색 점멸 효과
+  const isFlashing = f.state === 'HITSTUN' && Math.floor(f.stateTimer * 30) % 2 === 0;
+  const bodyColor = isFlashing ? '#ffffff' : f.color;
+
+  // 바닥 그림자
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+  ctx.beginPath();
+  ctx.ellipse(f.x, GROUND_Y + 2, 28, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const h = f.currentHeight;
+  const topY = f.y - h;
+
+  // 몸통 그래픽
+  ctx.fillStyle = bodyColor;
+  ctx.strokeStyle = f.accentColor;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(f.x - 20, topY + 26, 40, h - 26, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // 머리 그래픽
+  const headX = f.x + (f.state === 'ATTACK' ? f.facing * 6 : 0);
+  const headY = topY + 14;
+  ctx.beginPath();
+  ctx.arc(headX, headY, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // 머리띠 (바라보는 방향 표시)
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(headX - 14, headY - 6, 28, 5);
+  // 머리띠 꼬리
+  ctx.beginPath();
+  ctx.moveTo(headX - f.facing * 14, headY - 4);
+  ctx.lineTo(headX - f.facing * 28, headY - 10);
+  ctx.lineTo(headX - f.facing * 26, headY + 1);
+  ctx.closePath();
+  ctx.fill();
+
+  // 가드 실드 표시
+  if (f.isBlocking || f.state === 'BLOCKSTUN') {
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(f.x + f.facing * 18, f.y - h / 2, h * 0.45, -Math.PI / 3, Math.PI / 3, f.facing === -1);
+    ctx.stroke();
+  }
+
+  // 공격 모션 그래픽 (팔/다리 뻗기)
+  if (f.state === 'ATTACK' && f.currentAttack) {
+    const atk = f.currentAttack;
+    const isActive = f.attackElapsed >= atk.startup && f.attackElapsed <= atk.startup + atk.active;
+    ctx.fillStyle = isActive ? '#f87171' : '#94a3b8';
+
+    if (atk.name === 'PUNCH') {
+      const reach = isActive ? 54 : 25;
+      ctx.beginPath();
+      ctx.roundRect(f.x, f.y - (f.isCrouching ? 52 : 84), f.facing * reach, 14, 5);
+      ctx.fill();
+    } else if (atk.name === 'KICK') {
+      ctx.save();
+      ctx.translate(f.x + f.facing * 12, f.y - (f.isCrouching ? 35 : 62));
+      ctx.rotate(f.facing * (isActive ? -0.58 : -0.2));
+      ctx.beginPath();
+      ctx.roundRect(0, -9, f.facing * (isActive ? 76 : 40), 18, 6);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // ==========================================
+  // 판정 박스(Pushbox / Hurtbox / Hitbox) 시각화
+  // ==========================================
+  if (showBoxes) {
+    // 1. Pushbox (노란색 점선)
+    const pb = f.getPushbox();
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = '#facc15';
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.12)';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(pb.minX, pb.minY, pb.maxX - pb.minX, pb.maxY - pb.minY);
+    ctx.strokeRect(pb.minX, pb.minY, pb.maxX - pb.minX, pb.maxY - pb.minY);
+    ctx.restore();
+
+    // 2. Hurtbox (파란색 피격 판정)
+    for (const hbox of f.getHurtboxes()) {
+      drawPolygon(hbox, 'rgba(56, 189, 248, 0.25)', '#38bdf8', 1.5);
+    }
+
+    // 3. Hitbox (빨간색 공격 판정 - 실제 계산에 쓰이는 모양 그대로 표시!)
+    const activeHit = f.getActiveHitbox();
+    if (activeHit) {
+      if (collisionMode === 'AABB') {
+        // AABB 모드일 때는 회전 사각형을 감싸는 거대한 AABB 박스가 실제 판정 영역임을 보여줌!
+        const aabb = polyToAABB(activeHit);
+        ctx.save();
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.42)';
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(aabb.minX, aabb.minY, aabb.maxX - aabb.minX, aabb.maxY - aabb.minY);
+        ctx.strokeRect(aabb.minX, aabb.minY, aabb.maxX - aabb.minX, aabb.maxY - aabb.minY);
+        ctx.restore();
+      } else {
+        // SAT 모드일 때는 기울어진 다각형 그대로 정밀 판정 영역을 보여줌!
+        drawPolygon(activeHit, 'rgba(239, 68, 68, 0.48)', '#ef4444', 2.5);
+      }
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawHUD() {
+  const barW = 370;
+  const barH = 24;
+  const topY = 24;
+
+  // 1P 체력바 (오른쪽에서 왼쪽으로 줄어듦)
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(35, topY, barW, barH);
+  const p1Ratio = p1.hp / p1.maxHp;
+  ctx.fillStyle = p1Ratio > 0.3 ? '#0284c7' : '#ef4444';
+  ctx.fillRect(35 + barW * (1 - p1Ratio), topY, barW * p1Ratio, barH);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(35, topY, barW, barH);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 14px sans-serif';
+  ctx.fillText(`1P BLUE FIGHTER (${p1.hp} / 100)`, 35, topY - 7);
+
+  // 2P 체력바 (왼쪽에서 오른쪽으로 줄어듦)
+  const p2X = canvas.width - 35 - barW;
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(p2X, topY, barW, barH);
+  const p2Ratio = p2.hp / p2.maxHp;
+  ctx.fillStyle = p2Ratio > 0.3 ? '#e11d48' : '#ef4444';
+  ctx.fillRect(p2X, topY, barW * p2Ratio, barH);
+  ctx.strokeStyle = '#fb7185';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(p2X, topY, barW, barH);
+
+  ctx.textAlign = 'right';
+  const oppLabel = opponentMode === 'AI' ? 'CPU AI' : (opponentMode === '2P' ? '2P PLAYER' : 'TRAINING DUMMY');
+  ctx.fillText(`${oppLabel} (${p2.hp} / 100)`, canvas.width - 35, topY - 7);
+  ctx.textAlign = 'left';
+
+  // 중앙 VS 및 현재 충돌 엔진 배지
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(canvas.width / 2 - 58, topY - 6, 116, 36, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = collisionMode === 'AABB' ? '#fbbf24' : '#a78bfa';
+  ctx.font = 'bold 15px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${collisionMode} 엔진`, canvas.width / 2, topY + 17);
+  ctx.textAlign = 'left';
+}
+
+function draw() {
+  ctx.save();
+  if (screenShake > 0) {
+    const sx = (Math.random() - 0.5) * screenShake;
+    const sy = (Math.random() - 0.5) * screenShake;
+    ctx.translate(sx, sy);
+  }
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 도장 배경 그리드 & 바닥
+  ctx.strokeStyle = '#162033';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < canvas.width; x += 48) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, GROUND_Y); ctx.stroke();
+  }
+  for (let y = 0; y < GROUND_Y; y += 48) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+
+  // 바닥 영역
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y);
+  ctx.lineTo(canvas.width, GROUND_Y);
+  ctx.stroke();
+
+  // 캐릭터 그리기
+  drawFighter(p1);
+  drawFighter(p2);
+
+  // 장풍 투사체 그리기
+  for (const proj of projectiles) {
+    ctx.save();
+    ctx.fillStyle = proj.color;
+    ctx.beginPath();
+    ctx.arc(proj.x, proj.y, proj.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(proj.x, proj.y, proj.r * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (showBoxes) {
+      if (collisionMode === 'AABB') {
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(proj.x - proj.r, proj.y - proj.r, proj.r * 2, proj.r * 2);
+      } else {
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, proj.r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // 타격 파티클
+  for (const pt of particles) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+    ctx.restore();
+  }
+
+  // 데미지/가드 플로팅 텍스트
+  for (const ft of floatingTexts) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, ft.life * 2);
+    ctx.fillStyle = ft.color;
+    ctx.font = 'bold 16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(ft.text, ft.x, ft.y);
+    ctx.restore();
+  }
+
+  drawHUD();
+
+  // K.O. 오버레이
+  if (roundOver) {
+    ctx.fillStyle = 'rgba(9, 13, 22, 0.65)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 46px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(winnerText, canvas.width / 2, canvas.height / 2 - 10);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '18px sans-serif';
+    ctx.fillText('다시 시작하려면 R 키 또는 상단 [라운드 리셋] 버튼을 누르세요.', canvas.width / 2, canvas.height / 2 + 30);
+    ctx.textAlign = 'left';
+  }
+
+  ctx.restore();
+}
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+resetMatch();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
